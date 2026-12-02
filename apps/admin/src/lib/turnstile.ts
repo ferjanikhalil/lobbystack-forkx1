@@ -5,15 +5,18 @@ type TurnstileResponse = {
   "error-codes"?: string[];
 };
 
-function isLocalApp(): boolean {
+function isTurnstileOptional(): boolean {
   const baseUrl = process.env.APP_BASE_URL?.trim();
-  return Boolean(baseUrl?.startsWith("http://localhost:") || baseUrl?.startsWith("http://127.0.0.1:"));
+  if (baseUrl?.startsWith("http://localhost:") || baseUrl?.startsWith("http://127.0.0.1:")) {
+    return true;
+  }
+  return process.env.TURNSTILE_REQUIRED?.trim().toLowerCase() === "false";
 }
 
 export async function verifyTurnstile(input: { token?: unknown; remoteIp?: string | null }): Promise<void> {
   const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
   if (!secret) {
-    if (isLocalApp()) return;
+    if (isTurnstileOptional()) return;
     throw new Error("Turnstile is not configured.");
   }
   const token = typeof input.token === "string" && input.token.trim() ? input.token.trim() : undefined;
