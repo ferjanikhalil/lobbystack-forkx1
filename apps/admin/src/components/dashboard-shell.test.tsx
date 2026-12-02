@@ -84,4 +84,30 @@ describe("original shared navigation", () => {
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     }
   });
+  it("shows focused COD navigation and hides receptionist routes when codModeEnabled is true", () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } }); clients.push(client);
+    client.setQueryData(["businesses"], { businesses: [{ businessId: "business", name: "COD Shop", active: true, role: "business_owner" }] });
+    client.setQueryData(["billing", "business"], { account: null, permissions: { hasCheckoutAccess: false }, availableCheckoutPlans: [], availableCheckoutIntervals: { starter: [], pro: [] } });
+    client.setQueryData(["phone-numbers", "business"], { phoneNumbers: [] });
+    client.setQueryData(["setup", "business"], { steps: [] });
+    client.setQueryData(["appointments", "business"], { appointments: [] });
+    client.setQueryData(["orders", "review-count", "business"], { counts: { needsReview: 4 } });
+    render(
+      <QueryClientProvider client={client}>
+        <DashboardShell user={{ email: "operator@example.invalid", name: "Operator" }} codModeEnabled>
+          <p>COD page</p>
+        </DashboardShell>
+      </QueryClientProvider>,
+    );
+    expect(screen.getAllByRole("link").map(link => link.getAttribute("href"))).toEqual([
+      "#dashboard-main-content",
+      "/orders",
+      "/orders/review",
+      "/orders/import",
+      "/orders/settings",
+      "/integrations",
+      "/settings/usage",
+    ]);
+    expect(screen.getByText("4")).toBeTruthy();
+  });
 });

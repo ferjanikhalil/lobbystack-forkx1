@@ -2,7 +2,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { getActiveOnboardingState, resolveOnboardingRoute } from "@lobbystack/domain";
-import { isWidgetKeyIssuanceEnabled } from "@lobbystack/shared";
+import { isCodModeEnabled, isWidgetKeyIssuanceEnabled } from "@lobbystack/shared";
 import { RootDocument } from "@/app/root-document";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { getSession } from "@/lib/auth";
@@ -28,6 +28,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <DashboardShell
         sidebarOpen={sidebarOpen}
         widgetsEnabled={isWidgetKeyIssuanceEnabled(process.env)}
+        codModeEnabled={isCodModeEnabled(process.env)}
         user={{
           email: session.user.email ?? "",
           name: session.user.name ?? session.user.email ?? "",

@@ -55,6 +55,8 @@ type DashboardShellProps = {
   sidebarOpen?: boolean;
   /** Shows Messages and the website widget in the menu on every page (`WIDGET_KEY_ISSUANCE_ENABLED`). */
   widgetsEnabled?: boolean;
+  /** Focuses the dashboard navigation on COD e-commerce confirmation (`COD_MODE_ENABLED`). */
+  codModeEnabled?: boolean;
   user: {
     email: string;
     name: string;
@@ -75,7 +77,7 @@ function getSidebarDefaultOpen(): boolean {
   return value?.split("=")[1] !== "false";
 }
 
-export function DashboardShell({ children, sidebarOpen, user, widgetsEnabled = false }: DashboardShellProps) {
+export function DashboardShell({ children, sidebarOpen, user, widgetsEnabled = false, codModeEnabled = false }: DashboardShellProps) {
   const { t } = useTranslation("common");
   const pathname = usePathname();
   const contentScrollRef = useRef<HTMLElement>(null);
@@ -99,7 +101,7 @@ export function DashboardShell({ children, sidebarOpen, user, widgetsEnabled = f
         defaultOpen={sidebarOpen ?? getSidebarDefaultOpen()}
         style={{ "--sidebar-width": "16rem" } as React.CSSProperties}
       >
-        <ReplacementSidebar user={user} widgetsEnabled={widgetsEnabled} />
+        <ReplacementSidebar user={user} widgetsEnabled={widgetsEnabled} codModeEnabled={codModeEnabled} />
         <SidebarInset
           ref={contentScrollRef}
           className="@container/content min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain has-data-[layout=fixed]:h-full peer-data-[variant=inset]:has-data-[layout=fixed]:h-[calc(100%-(var(--spacing)*4))]"
@@ -128,12 +130,53 @@ function BillingBanner() {
   return <BillingPastDueBanner businessId={business.businessId} plan={billing.data.account.plan} subscriptionState={billing.data.account.subscriptionState} permissions={billing.data.permissions} />;
 }
 
-function ReplacementSidebar({ user, widgetsEnabled }: Pick<DashboardShellProps, "user" | "widgetsEnabled">) {
+function ReplacementSidebar({ user, widgetsEnabled, codModeEnabled = false }: Pick<DashboardShellProps, "user" | "widgetsEnabled" | "codModeEnabled">) {
   const pathname = usePathname();
   const showWidgets = widgetsEnabled || ["/messages", "/widget"].some(route => pathname === route || pathname.startsWith(`${route}/`));
   const { isMobile, setOpenMobile } = useSidebar();
-  const { t } = useTranslation(["nav", "settings", "agent"]);
+  const { t, i18n } = useTranslation(["nav", "settings", "agent"]);
   const { business, appointments } = useAppointments();
+  const isFr = i18n.language?.toLowerCase().startsWith("fr");
+  const codReviewQuery = useQuery({
+    queryKey: ["orders", "review-count", business?.businessId],
+    enabled: codModeEnabled && Boolean(business?.businessId),
+    queryFn: () =>
+      requestJson<{ counts: { needsReview: number } }>(
+        `/api/orders?businessId=${encodeURIComponent(business!.businessId)}&limit=1`,
+      ),
+    staleTime: 15_000,
+  });
+  const needsReviewCount = codReviewQuery.data?.counts?.needsReview ?? 0;
+
+  if (codModeEnabled) {
+    const codOrdersGroup: NavigationItem[] = [
+      { label: isFr ? "Commandes" : "Orders", href: "/orders", icon: ClipboardCheckIcon },
+      { label: isFr ? "À vérifier" : "Needs Review", href: "/orders/review", icon: PhoneAnimatedIcon, ...(needsReviewCount ? { badge: needsReviewCount } : {}) },
+      { label: isFr ? "Ajouter / CSV" : "Add & CSV Import", href: "/orders/import", icon: BookTextIcon },
+    ];
+    const codOpsGroup: NavigationItem[] = [
+      { label: isFr ? "Paramètres & Stats" : "Settings & Analytics", href: "/orders/settings", icon: ChartColumnIncreasingIcon },
+      { label: t("settings:sections.integrations"), href: "/integrations", icon: BlocksIcon },
+      { label: t("nav:items.settings"), href: "/settings/usage", icon: SettingsIcon },
+    ];
+
+    return (
+      <Sidebar className="absolute inset-y-0 h-full" collapsible="icon" variant="sidebar">
+        <SidebarHeader>
+          <WorkspaceSwitcher />
+        </SidebarHeader>
+        <SidebarContent>
+          <NavigationGroup items={codOrdersGroup} pathname={pathname} title={isFr ? "Commandes COD" : "COD Orders"} />
+          <NavigationGroup items={codOpsGroup} pathname={pathname} title={isFr ? "Opérations" : "Operations"} />
+        </SidebarContent>
+        <SidebarFooter>
+          <UserMenu user={user} />
+        </SidebarFooter>
+        <SidebarRail />
+      </Sidebar>
+    );
+  }
+
   const newAppointments = useNewAppointmentCount(business?.businessId, appointments.data?.appointments ?? []);
   const general: NavigationItem[] = [
     { label: t("nav:items.home"), href: "/", icon: HomeIcon },
@@ -198,7 +241,9 @@ function NavigationGroup({ items, pathname, title }: { items: NavigationItem[]; 
             ? pathname === "/"
             : item.href === "/settings/usage"
               ? pathname.startsWith("/settings")
-              : pathname === item.href;
+              : item.href === "/orders"
+                ? pathname === "/orders" || (pathname.startsWith("/orders/") && !["/orders/review", "/orders/import", "/orders/settings"].some((sub) => pathname === sub || pathname.startsWith(`${sub}/`)))
+                : pathname === item.href;
           return (
             <SidebarMenuItem key={item.href}>
               <SidebarMenuButton
