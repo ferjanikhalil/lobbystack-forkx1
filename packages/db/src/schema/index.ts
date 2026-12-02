@@ -1698,6 +1698,169 @@ export const oauthClientAssertions = pgTable("oauth_client_assertions", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
 
+export type OrderItemRecord = {
+  name: string;
+  sku?: string | undefined;
+  variant?: string | undefined;
+  quantity: number;
+  unitPriceTnd?: number | undefined;
+  details?: string | undefined;
+};
+
+export type OrderCallingWindow = {
+  dayOfWeek: number;
+  startMinutes: number;
+  endMinutes: number;
+};
+
+export type OrderImportErrorRecord = {
+  row: number;
+  field?: string | undefined;
+  message: string;
+};
+
+export const DEFAULT_ORDER_CALLING_HOURS: OrderCallingWindow[] = [
+  { dayOfWeek: 1, startMinutes: 540, endMinutes: 1200 },
+  { dayOfWeek: 2, startMinutes: 540, endMinutes: 1200 },
+  { dayOfWeek: 3, startMinutes: 540, endMinutes: 1200 },
+  { dayOfWeek: 4, startMinutes: 540, endMinutes: 1200 },
+  { dayOfWeek: 5, startMinutes: 540, endMinutes: 1200 },
+  { dayOfWeek: 6, startMinutes: 540, endMinutes: 1200 },
+];
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+    externalRef: varchar("external_ref", { length: 120 }).notNull(),
+    storeSource: varchar("store_source", { length: 32 }).default("manual").notNull(),
+    customerName: text("customer_name").notNull(),
+    phone: varchar("phone", { length: 32 }).notNull(),
+    secondaryPhone: varchar("secondary_phone", { length: 32 }),
+    addressLine: text("address_line").notNull(),
+    confirmedAddress: text("confirmed_address"),
+    city: varchar("city", { length: 120 }),
+    governorate: varchar("governorate", { length: 120 }),
+    itemsJson: jsonb("items_json").$type<OrderItemRecord[]>().default([]).notNull(),
+    productDetails: text("product_details"),
+    unitPriceTnd: numeric("unit_price_tnd", { precision: 12, scale: 3 }),
+    deliveryFeeTnd: numeric("delivery_fee_tnd", { precision: 12, scale: 3 }).default("0").notNull(),
+    totalAmount: numeric("total_amount", { precision: 12, scale: 3 }).notNull(),
+    finalCodAmount: numeric("final_cod_amount", { precision: 12, scale: 3 }),
+    currency: varchar("currency", { length: 3 }).default("TND").notNull(),
+    status: varchar("status", { length: 32 }).default("pending").notNull(),
+    shipmentStatus: varchar("shipment_status", { length: 32 }).default("none").notNull(),
+    courierCode: varchar("courier_code", { length: 64 }),
+    trackingNumber: varchar("tracking_number", { length: 128 }),
+    courierNotes: text("courier_notes"),
+    modificationsSummary: text("modifications_summary"),
+    language: varchar("language", { length: 16 }).default("ar-TN").notNull(),
+    suppressCalls: boolean("suppress_calls").default(false).notNull(),
+    nextRetryAt: timestamp("next_retry_at", { withTimezone: true }),
+    attemptCount: integer("attempt_count").default(0).notNull(),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    shippedAt: timestamp("shipped_at", { withTimezone: true }),
+    notes: text("notes"),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("orders_business_external_ref_unique").on(table.businessId, table.externalRef),
+    index("orders_business_status_idx").on(table.businessId, table.status, table.createdAt),
+    index("orders_business_phone_idx").on(table.businessId, table.phone, table.createdAt),
+    index("orders_retry_due_idx").on(table.businessId, table.status, table.nextRetryAt),
+  ],
+);
+
+export const orderCallAttempts = pgTable(
+  "order_call_attempts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+    orderId: uuid("order_id").notNull().references(() => orders.id, { onDelete: "cascade" }),
+    attemptNumber: integer("attempt_number").notNull(),
+    status: varchar("status", { length: 32 }).default("queued").notNull(),
+    dograhRunId: integer("dograh_run_id"),
+    dograhWorkflowRunName: varchar("dograh_workflow_run_name", { length: 128 }),
+    dograhAgentId: varchar("dograh_agent_id", { length: 128 }),
+    disposition: varchar("disposition", { length: 64 }),
+    mappedOutcome: varchar("mapped_outcome", { length: 32 }),
+    extractedJson: jsonb("extracted_json").$type<Record<string, unknown>>(),
+    transcriptUrl: text("transcript_url"),
+    recordingUrl: text("recording_url"),
+    durationSeconds: integer("duration_seconds"),
+    costUsd: doublePrecision("cost_usd"),
+    placedAt: timestamp("placed_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    errorText: text("error_text"),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("order_call_attempts_order_attempt_unique").on(table.orderId, table.attemptNumber),
+    uniqueIndex("order_call_attempts_dograh_run_unique").on(table.dograhRunId).where(sql`${table.dograhRunId} IS NOT NULL`),
+    index("order_call_attempts_business_order_idx").on(table.businessId, table.orderId, table.createdAt),
+    index("order_call_attempts_business_status_idx").on(table.businessId, table.status, table.placedAt),
+  ],
+);
+
+export const orderVoiceSettings = pgTable("order_voice_settings", {
+  businessId: uuid("business_id").primaryKey().references(() => businesses.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").default(false).notNull(),
+  dograhAgentUuid: varchar("dograh_agent_uuid", { length: 128 }),
+  telephonyConfigId: integer("telephony_config_id"),
+  fromPhoneNumberId: integer("from_phone_number_id"),
+  storeNameArabic: text("store_name_arabic"),
+  defaultDeliveryFeeTnd: numeric("default_delivery_fee_tnd", { precision: 12, scale: 3 }).default("7").notNull(),
+  deliveryFeePolicy: text("delivery_fee_policy"),
+  deliveryEtaSpoken: text("delivery_eta_spoken").default("ثمانية وأربعين ساعة").notNull(),
+  inspectionAndExchangePolicy: text("inspection_and_exchange_policy"),
+  callingHoursJson: jsonb("calling_hours_json").$type<OrderCallingWindow[]>().default(DEFAULT_ORDER_CALLING_HOURS).notNull(),
+  timezone: varchar("timezone", { length: 80 }).default("Africa/Tunis").notNull(),
+  maxAttempts: integer("max_attempts").default(3).notNull(),
+  retryDelayMinutes: integer("retry_delay_minutes").default(60).notNull(),
+  concurrencyPerBusiness: integer("concurrency_per_business").default(2).notNull(),
+  autoShipOnConfirm: boolean("auto_ship_on_confirm").default(false).notNull(),
+  ...timestamps,
+});
+
+export const orderImports = pgTable(
+  "order_imports",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+    uploadedByUserId: uuid("uploaded_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    fileName: text("file_name").notNull(),
+    rowCount: integer("row_count").default(0).notNull(),
+    okCount: integer("ok_count").default(0).notNull(),
+    errorCount: integer("error_count").default(0).notNull(),
+    errorJson: jsonb("error_json").$type<OrderImportErrorRecord[]>().default([]).notNull(),
+    status: varchar("status", { length: 32 }).default("pending").notNull(),
+    ...timestamps,
+  },
+  (table) => [index("order_imports_business_created_idx").on(table.businessId, table.createdAt)],
+);
+
+export const courierConnections = pgTable(
+  "courier_connections",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    businessId: uuid("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+    connectedByUserId: uuid("connected_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    courierCode: varchar("courier_code", { length: 64 }).notNull(),
+    label: varchar("label", { length: 120 }).notNull(),
+    encryptedCredentials: text("encrypted_credentials").notNull(),
+    configJson: jsonb("config_json").$type<Record<string, unknown>>().default({}).notNull(),
+    isDefault: boolean("is_default").default(false).notNull(),
+    enabled: boolean("enabled").default(true).notNull(),
+    lastError: text("last_error"),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("courier_connections_business_code_label_unique").on(table.businessId, table.courierCode, table.label),
+    index("courier_connections_business_enabled_idx").on(table.businessId, table.enabled, table.isDefault),
+  ],
+);
+
 export const allTenantTables = [
   businesses,
   businessMemberships,
@@ -1758,6 +1921,11 @@ export const allTenantTables = [
   webhookEvents,
   webhookDeliveries,
   webhookDeliveryAttempts,
+  orders,
+  orderCallAttempts,
+  orderVoiceSettings,
+  orderImports,
+  courierConnections,
 ] as const;
 
 export const schema = {
@@ -1837,6 +2005,11 @@ export const schema = {
   oauthAccessTokens,
   oauthConsents,
   oauthClientAssertions,
+  orders,
+  orderCallAttempts,
+  orderVoiceSettings,
+  orderImports,
+  courierConnections,
 };
 
 export type Schema = typeof schema;

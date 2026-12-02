@@ -58,4 +58,22 @@ describe("raw migration manifest", () => {
     expect(concurrentIndexName("-- lobbystack:concurrent-index product-events;drop table users"))
       .toBeUndefined();
   });
+
+  it("enables forced RLS on all five COD order tables and keeps courier credentials out of readonly grants", () => {
+    const codSql = readFileSync(`${migrationsDirectory}/0124_cod_orders.sql`, "utf8");
+    for (const table of [
+      "orders",
+      "order_call_attempts",
+      "order_voice_settings",
+      "order_imports",
+      "courier_connections",
+    ]) {
+      expect(codSql).toContain(`ALTER TABLE public.${table} ENABLE ROW LEVEL SECURITY;`);
+      expect(codSql).toContain(`ALTER TABLE public.${table} FORCE ROW LEVEL SECURITY;`);
+      expect(codSql).toContain(`CREATE POLICY ${table}_tenant_isolation ON public.${table}`);
+    }
+    expect(codSql).toContain("ON public.order_call_attempts(dograh_run_id)");
+    expect(codSql).toContain("WHERE dograh_run_id IS NOT NULL");
+    expect(codSql).not.toMatch(/GRANT SELECT\s+ON\s+public\.courier_connections\s+TO\s+lobbystack_readonly/i);
+  });
 });

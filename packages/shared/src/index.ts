@@ -10,6 +10,8 @@ export * from "./receptionist";
 export * from "./chatChannels";
 export * from "./branding";
 export * from "./brandLinks";
+export * from "./tunisianPhone";
+export * from "./tunisianArabicPrice";
 export { isCertificationMode, assertCertificationRecipient, assertCertificationOperationAllowed, assertCertificationCalendar, assertCertificationBillingSandbox } from "./certification";
 
 export type DeploymentMode = "cloud" | "self_hosted_standard" | "development";
