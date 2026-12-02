@@ -13,8 +13,9 @@ import { claimNumberProvisioning, completeNumberProvisioning, desiredNumberRouti
 import { createWebhookSender, processWebhookDelivery, pruneApiHistory, type WebhookSender } from "@lobbystack/domain";
 import { LIVE_RECORDING_ATTEMPTS, listBusinessesWithOpenLiveCalls, listOpenLiveCalls, liveCallHasRecording, persistCallRecording, retryLiveCallRecording, type OpenLiveCall } from "@lobbystack/domain";
 import { expireTeamRequest } from "@lobbystack/domain";
-import { applyDograhOrderCallOutcome, enqueueDueOrderRetries, listStaleOrderCallAttempts, prepareOrderCallPlacement, recordOrderCallPlaced, recordOrderCallPlacementError } from "@lobbystack/domain";
+import { applyDograhOrderCallOutcome, enqueueDueOrderRetries, listStaleOrderCallAttempts, loadOrderAndCourierForBooking, prepareOrderCallPlacement, recordOrderCallPlaced, recordOrderCallPlacementError, recordOrderShipmentBooked, recordOrderShipmentError } from "@lobbystack/domain";
 import type { DomainContext } from "@lobbystack/domain";
+import { createCourierAdapter, CourierProviderError, type CourierAdapter, type CourierCode } from "@lobbystack/providers";
 import { DograhProviderError, type DograhProvider } from "@lobbystack/providers/dograh/dograhProvider";
 import { numberReleaseEmailSubject, numberTrialEmailSubject, type SmtpEmailProvider } from "@lobbystack/providers/email/smtp";
 import type { RuntimeStorageProvider } from "@lobbystack/providers/storage/provider";
@@ -69,6 +70,8 @@ export type WorkerDependencies = {
   instagram?: InstagramOperations;
   /** Outbound COD voice-agent provider (Dograh). Without it, order.call.* jobs skip cleanly. */
   dograh?: Pick<DograhProvider, "placeCall" | "getRun">;
+  /** Factory for Tunisian courier adapters (defaults to createCourierAdapter). */
+  courierAdapterFactory?: (code: CourierCode, credentials: Record<string, unknown>, config: Record<string, unknown>) => CourierAdapter;
   productAnalytics?: { capture(events: Array<{ event: string; distinctId: string; properties: Record<string, unknown>; timestamp: string }>): Promise<void> };
   realtime?: Redis;
   /** Downloads OpenAI's stored recording of a GPT-Live session. */
@@ -976,6 +979,55 @@ async function dispatchJob(job: JobEnvelope, dependencies: WorkerDependencies, e
       const businessId = businessIdOrThrow(job);
       const queued = await enqueueDueOrderRetries(dependencies.domain, { businessId });
       return { status: queued > 0 ? "completed" : "skipped", entityId: `${businessId}:${queued}` };
+    }
+    case "order.shipment.book": {
+      const businessId = businessIdOrThrow(job);
+      const orderId = typeof job.payload.orderId === "string" ? job.payload.orderId : "";
+      const connectionId = typeof job.payload.connectionId === "string" ? job.payload.connectionId : undefined;
+      if (!orderId) return { status: "skipped", entityId: businessId };
+
+      const loaded = await loadOrderAndCourierForBooking(dependencies.domain, { businessId, orderId, connectionId });
+      if (loaded.status === "skipped") return { status: "skipped", entityId: orderId };
+
+      const factory = dependencies.courierAdapterFactory ?? ((code, creds, cfg) => createCourierAdapter(code, creds, cfg));
+      const adapter = factory(loaded.connection.courierCode, loaded.connection.credentials, loaded.connection.configJson);
+
+      try {
+        const booked = await adapter.createShipment({
+          orderId: loaded.order.id,
+          externalRef: loaded.order.externalRef,
+          recipientName: loaded.order.customerName,
+          recipientPhone: loaded.order.phone,
+          secondaryPhone: loaded.order.secondaryPhone,
+          address: loaded.order.confirmedAddress ?? loaded.order.addressLine,
+          city: loaded.order.city,
+          governorate: loaded.order.governorate,
+          productDetails: loaded.order.productDetails,
+          codAmountTnd: Number(loaded.order.finalCodAmount ?? loaded.order.totalAmount),
+          notes: loaded.order.courierNotes ?? loaded.order.notes,
+        });
+
+        await recordOrderShipmentBooked(dependencies.domain, {
+          businessId,
+          orderId,
+          connectionId: loaded.connection.id,
+          courierCode: booked.courierCode,
+          trackingNumber: booked.trackingNumber,
+          labelUrl: booked.labelUrl,
+        });
+        return { status: "completed", entityId: booked.trackingNumber };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        await recordOrderShipmentError(dependencies.domain, {
+          businessId,
+          connectionId: loaded.connection.id,
+          errorText: message,
+        });
+        if (error instanceof CourierProviderError && error.retryable) {
+          throw error;
+        }
+        return { status: "completed", entityId: orderId };
+      }
     }
   }
   throw new Error(`Worker handler is not configured for ${(job as JobEnvelope).type}.`);

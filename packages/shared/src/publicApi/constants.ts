@@ -21,6 +21,8 @@ export const apiKeyScopes = [
   "contacts:write",
   "appointments:read",
   "appointments:write",
+  "orders:read",
+  "orders:write",
   "messages:read",
   "knowledge:read",
   "knowledge:write",

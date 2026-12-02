@@ -15,6 +15,7 @@ import {
 import type { DograhPlaceCallInput } from "@lobbystack/providers/dograh/dograhProvider";
 import { formatTndPriceSpoken } from "@lobbystack/shared";
 import type { DomainContext } from "./context";
+import { enqueueShipmentBookingInTransaction } from "./codCouriers";
 import { enqueueUsageSyncInTransaction, reserveUsageInTransaction } from "./usage";
 
 const TERMINAL_ORDER_STATUSES = new Set([
@@ -592,6 +593,12 @@ export async function applyDograhOrderCallOutcome(
         disposition,
       },
     });
+
+    if (newOrderStatus === "confirmed") {
+      await enqueueShipmentBookingInTransaction(tx, input.businessId, attempt.orderId, {
+        onlyIfAutoShipEnabled: true,
+      });
+    }
 
     return {
       applied: true,

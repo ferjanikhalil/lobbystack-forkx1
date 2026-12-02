@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, ExternalLink, PhoneCall, Save, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ExternalLink, PhoneCall, Save, Truck, XCircle } from "lucide-react";
 
 import { PageHeader } from "@/components/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -89,6 +89,19 @@ export function OrderDetailSurface({ orderId }: { orderId: string }) {
     onError: (err) => setFeedback(err instanceof Error ? err.message : pick("Update failed.", "Échec de la mise à jour.")),
   });
 
+  const shipOrder = useMutation({
+    mutationFn: () =>
+      requestJson<{ queued: boolean }>(
+        `/api/orders/${encodeURIComponent(orderId)}/ship?businessId=${encodeURIComponent(businessId!)}`,
+        { method: "POST" },
+      ),
+    onSuccess: () => {
+      setFeedback(pick("Shipment booking queued with your default courier.", "Création du colis mise en file chez votre transporteur."));
+      void queryClient.invalidateQueries({ queryKey: ["orders"] });
+    },
+    onError: (err) => setFeedback(err instanceof Error ? err.message : pick("Shipment failed.", "Échec de l'expédition.")),
+  });
+
   if (query.isLoading) {
     return <div className="py-12 text-center text-sm text-muted-foreground">{pick("Loading order...", "Chargement...")}</div>;
   }
@@ -132,6 +145,12 @@ export function OrderDetailSurface({ orderId }: { orderId: string }) {
               <CheckCircle2 className="mr-1.5 size-4" />
               {pick("Confirm", "Confirmer")}
             </Button>
+            {order.status === "confirmed" && !order.trackingNumber ? (
+              <Button variant="outline" size="sm" disabled={shipOrder.isPending} onClick={() => shipOrder.mutate()}>
+                <Truck className="mr-1.5 size-4" />
+                {pick("Book Shipment", "Expédier")}
+              </Button>
+            ) : null}
             <Button variant="destructive" size="sm" disabled={mutateOrder.isPending} onClick={() => mutateOrder.mutate("decline")}>
               <XCircle className="mr-1.5 size-4" />
               {pick("Decline", "Refuser")}

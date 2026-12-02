@@ -248,6 +248,7 @@ export const queueForJobType = {
   "order.call.place": "critical",
   "order.call.reconcile": "maintenance",
   "order.call.retrySweep": "maintenance",
+  "order.shipment.book": "critical",
 } as const satisfies Record<string, JobQueue>;
 export type JobType = keyof typeof queueForJobType;
 export const jobTypes = Object.keys(queueForJobType) as [JobType, ...JobType[]];

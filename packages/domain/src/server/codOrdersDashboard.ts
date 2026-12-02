@@ -18,6 +18,7 @@ import {
   parseCodOrdersCsv,
   type ConfirmedOrderExportRow,
 } from "@lobbystack/shared";
+import { enqueueShipmentBookingInTransaction } from "./codCouriers";
 
 export type ListOrdersFilter = {
   status?: string | undefined;
@@ -507,6 +508,11 @@ export async function applyManualOrderAction(
         },
       },
     });
+    if (updated.status === "confirmed" && input.action === "confirm") {
+      await enqueueShipmentBookingInTransaction(tx, businessId, orderId, {
+        onlyIfAutoShipEnabled: true,
+      });
+    }
   }
 
   return updated ?? null;
