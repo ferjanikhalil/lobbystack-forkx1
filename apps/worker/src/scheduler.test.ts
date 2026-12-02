@@ -18,10 +18,12 @@ describe("worker schedulers", () => {
 
     await configureSchedulers(queues, [{ id: "business-a", active: true }, { id: "business-b", active: true }]);
 
-    expect(upsertJobScheduler).toHaveBeenCalledTimes(25);
+    expect(upsertJobScheduler).toHaveBeenCalledTimes(29);
     const tenantCalls = upsertJobScheduler.mock.calls.filter((call) => call[2].data.businessId !== null);
-    expect(tenantCalls).toHaveLength(22);
+    expect(tenantCalls).toHaveLength(26);
     expect(tenantCalls.filter((call) => call[2].data.type === "api.retention")).toHaveLength(2);
+    expect(tenantCalls.filter((call) => call[2].data.type === "order.call.reconcile")).toHaveLength(2);
+    expect(tenantCalls.filter((call) => call[2].data.type === "order.call.retrySweep")).toHaveLength(2);
     for (const call of tenantCalls) {
       expect(call[2].data.businessId).toMatch(/^business-[ab]$/);
       expect(call[2].data.recurring).toBe(true);
@@ -44,6 +46,8 @@ describe("worker schedulers", () => {
     expect(removeJobScheduler.mock.calls.map((call) => call[0]).sort()).toEqual([
       "live-orphan-recovery:dormant",
       "operator-daily-summary:dormant",
+      "order-call-reconcile:dormant",
+      "order-call-retry-sweep:dormant",
       "outbox-backlog-sample:dormant",
     ]);
     const tenantTypes = upsertJobScheduler.mock.calls.filter((call) => call[2].data.businessId === "dormant").map((call) => call[2].data.type);
@@ -65,9 +69,14 @@ describe("worker schedulers", () => {
     expect(upsertJobScheduler).not.toHaveBeenCalled();
     expect(removeJobScheduler).not.toHaveBeenCalled();
 
-    // b goes dormant: only its three per-minute schedulers change.
+    // b goes dormant: its active-only schedulers are removed and telemetry switches to hourly.
     await configureSchedulers(queues, [{ id: "a", active: true }, { id: "b", active: false }], applied);
-    expect(removeJobScheduler.mock.calls.map((call) => call[0]).sort()).toEqual(["operator-daily-summary:b", "outbox-backlog-sample:b"]);
+    expect(removeJobScheduler.mock.calls.map((call) => call[0]).sort()).toEqual([
+      "operator-daily-summary:b",
+      "order-call-reconcile:b",
+      "order-call-retry-sweep:b",
+      "outbox-backlog-sample:b",
+    ]);
     expect(upsertJobScheduler.mock.calls.map((call) => [call[0], call[1]])).toEqual([["telemetry-flush:b", { every: 60 * 60_000 }]]);
     upsertJobScheduler.mockClear();
     removeJobScheduler.mockClear();

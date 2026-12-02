@@ -80,6 +80,8 @@ export async function enqueueJob(
   const options: JobsOptions = {
     jobId,
     ...(input.delayMs !== undefined ? { delay: input.delayMs } : {}),
+    // Never let BullMQ auto-retry an outbound call placement; retries are scheduled explicitly after outcomes.
+    ...(input.type === "order.call.place" ? { attempts: 1 } : {}),
     ...(input.type === "billing.syncUsage" || input.type === "notification.dispatch" || input.type === "webhook.deliver" ? { attempts: 12, backoff: { type: "exponential", delay: 5_000 } } : {}),
   };
   await queue.add(input.type, envelope, options);

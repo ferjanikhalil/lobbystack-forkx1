@@ -92,6 +92,7 @@ export const realtimeEventTypes = [
   "knowledge.progressed",
   "document.progressed",
   "billing.updated",
+  "order.updated",
 ] as const;
 
 const realtimePayloadSchema = z.record(z.string(), z.unknown());
@@ -244,6 +245,9 @@ export const queueForJobType = {
   "realtime.publish": "default",
   "webhook.deliver": "webhooks",
   "api.retention": "maintenance",
+  "order.call.place": "critical",
+  "order.call.reconcile": "maintenance",
+  "order.call.retrySweep": "maintenance",
 } as const satisfies Record<string, JobQueue>;
 export type JobType = keyof typeof queueForJobType;
 export const jobTypes = Object.keys(queueForJobType) as [JobType, ...JobType[]];

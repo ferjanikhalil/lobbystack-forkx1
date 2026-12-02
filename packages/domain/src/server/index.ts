@@ -49,4 +49,5 @@ export * from "./tenancy";
 export * from "./voice";
 export * from "./usage";
 export * from "./unitEconomics";
+export * from "./codOrders";
 export { recordCallSchedulingProgress } from "./callOutcome";

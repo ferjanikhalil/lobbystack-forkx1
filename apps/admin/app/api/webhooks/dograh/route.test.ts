@@ -3,13 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   selectBusinessId: vi.fn<() => Promise<string | undefined>>(),
   insertProviderEvent: vi.fn<() => Promise<Array<{ id: string }>>>(),
-  enqueueOutbox: vi.fn(),
+  applyDograhOrderCallOutcome: vi.fn(),
+}));
+
+vi.mock("@lobbystack/domain", () => ({
+  applyDograhOrderCallOutcome: mocks.applyDograhOrderCallOutcome,
 }));
 
 vi.mock("@lobbystack/db", () => ({
   businesses: { id: "businesses.id" },
   providerEvents: { id: "provider_events.id" },
-  enqueueOutbox: mocks.enqueueOutbox,
   withDispatcherTransaction: async (_db: unknown, fn: (tx: unknown) => Promise<unknown>) =>
     fn({
       select: () => ({
@@ -51,7 +54,7 @@ describe("POST /api/webhooks/dograh", () => {
     process.env.DOGRAH_CALLBACK_SECRET = TEST_SECRET;
     mocks.selectBusinessId.mockReset();
     mocks.insertProviderEvent.mockReset();
-    mocks.enqueueOutbox.mockReset();
+    mocks.applyDograhOrderCallOutcome.mockReset();
   });
 
   afterEach(() => {
@@ -184,10 +187,18 @@ describe("POST /api/webhooks/dograh", () => {
     }
   });
 
-  it("persists scoped business webhooks idempotently into provider_events and outbox", async () => {
+  it("persists scoped business webhooks idempotently and applies order outcome", async () => {
     const businessId = "11111111-2222-4333-8444-555555555555";
+    const orderId = "33333333-4444-4555-8666-777777777777";
     mocks.selectBusinessId.mockResolvedValueOnce(businessId);
     mocks.insertProviderEvent.mockResolvedValueOnce([{ id: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee" }]);
+    mocks.applyDograhOrderCallOutcome.mockResolvedValueOnce({
+      applied: true,
+      duplicate: false,
+      orderId,
+      attemptId: "22222222-3333-4444-8555-666666666666",
+      newOrderStatus: "confirmed",
+    });
 
     const res = await POST(
       new Request("http://localhost:13000/api/webhooks/dograh", {
@@ -214,6 +225,9 @@ describe("POST /api/webhooks/dograh", () => {
     const body = await res.json();
     expect(body.persisted).toBe(true);
     expect(body.duplicate).toBe(false);
-    expect(mocks.enqueueOutbox).toHaveBeenCalledTimes(1);
+    expect(body.orderUpdated).toBe(true);
+    expect(body.orderId).toBe(orderId);
+    expect(body.newOrderStatus).toBe("confirmed");
+    expect(mocks.applyDograhOrderCallOutcome).toHaveBeenCalledTimes(1);
   });
 });

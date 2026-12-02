@@ -12,6 +12,7 @@ import { SecretBox } from "@lobbystack/providers/crypto/secretBox";
 import { PolarBillingProvider } from "@lobbystack/providers/polar/polarBilling";
 import { createStorageProvider } from "@lobbystack/providers/storage/provider";
 import { TwilioProvider } from "@lobbystack/providers/twilio/twilioProvider";
+import { DograhProvider } from "@lobbystack/providers/dograh/dograhProvider";
 import { getMeter, initializeTelemetry, redactOtelExceptionText, shutdownTelemetry, withExtractedTraceContext, withSpan } from "@lobbystack/telemetry/node";
 import { redactJobError } from "./redactJobError";
 import { DelayedError, Worker } from "bullmq";
@@ -54,6 +55,21 @@ function createTwilioProvider(): TwilioProvider | undefined {
   const accountSid = process.env.TWILIO_ACCOUNT_SID;
   const authToken = process.env.TWILIO_AUTH_TOKEN;
   return accountSid && authToken ? new TwilioProvider({ accountSid, authToken }) : undefined;
+}
+
+function createDograhProvider(): DograhProvider | undefined {
+  const baseUrl = process.env.DOGRAH_BASE_URL?.trim();
+  const apiKey = process.env.DOGRAH_API_KEY?.trim();
+  if (!baseUrl || !apiKey) return undefined;
+  const workflowId = Number(process.env.DOGRAH_WORKFLOW_ID);
+  const timeoutMs = Number(process.env.DOGRAH_TIMEOUT_MS);
+  return new DograhProvider({
+    baseUrl,
+    apiKey,
+    ...(process.env.DOGRAH_AGENT_UUID?.trim() ? { defaultAgentUuid: process.env.DOGRAH_AGENT_UUID.trim() } : {}),
+    ...(Number.isInteger(workflowId) && workflowId > 0 ? { defaultWorkflowId: workflowId } : {}),
+    ...(Number.isFinite(timeoutMs) && timeoutMs > 0 ? { timeoutMs } : {}),
+  });
 }
 
 function createPolarProvider(): PolarBillingProvider | undefined {
@@ -157,6 +173,7 @@ async function main(): Promise<void> {
   const email = createEmailProvider();
   const onboardingFollowupSender = createOnboardingFollowupSender();
   const twilio = createTwilioProvider();
+  const dograh = createDograhProvider();
   const twilioAlerts = createAlertSmsProvider();
   const storage = createStorageProvider();
   const polar = createPolarProvider();
@@ -184,6 +201,7 @@ async function main(): Promise<void> {
     ...(onboardingFollowupSender ? { onboardingFollowupSender } : {}),
     ...(embeddings ? { embeddings } : {}),
     ...(twilio ? { twilio } : {}),
+    ...(dograh ? { dograh } : {}),
     ...(twilioAlerts ? { twilioAlerts } : {}),
     storage,
     ...(openai ? { liveSessions: openai.live.sessions } : {}),

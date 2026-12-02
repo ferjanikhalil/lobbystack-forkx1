@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
-import { businesses, enqueueOutbox, providerEvents, withBusinessTransaction, withDispatcherTransaction } from "@lobbystack/db";
+import { businesses, providerEvents, withBusinessTransaction, withDispatcherTransaction } from "@lobbystack/db";
+import { applyDograhOrderCallOutcome } from "@lobbystack/domain";
 import { isUuid } from "@lobbystack/shared";
 import { getDispatcherDatabase, getWorkerDatabase } from "@/lib/api-helpers";
 import { dograhCodWebhookSchema, mapDograhCodWebhookOutcome, verifyDograhBearerAuth } from "@/lib/dograh-webhook";
@@ -35,6 +36,8 @@ export async function POST(request: Request) {
   const outcome = mapDograhCodWebhookOutcome(payload);
   const deliveryId = request.headers.get("x-dograh-delivery-id")?.trim() || `dograh-run-${payload.call_id}`;
   const rawBusinessId = payload.business_id?.trim() ?? "";
+  const rawAttemptId = payload.order_attempt_id?.trim() ?? "";
+  const parsedRunId = /^\d+$/.test(payload.call_id) ? Number(payload.call_id) : null;
 
   if (!isUuid(rawBusinessId)) {
     console.info(
@@ -54,7 +57,7 @@ export async function POST(request: Request) {
       persisted: false,
       deliveryId,
       callId: payload.call_id,
-      orderAttemptId: payload.order_attempt_id && payload.order_attempt_id !== "none" ? payload.order_attempt_id : null,
+      orderAttemptId: isUuid(rawAttemptId) ? rawAttemptId : null,
       orderReference: payload.order_reference && payload.order_reference !== "none" ? payload.order_reference : null,
       outcome,
     });
@@ -85,7 +88,8 @@ export async function POST(request: Request) {
       });
     }
 
-    const inserted = await withBusinessTransaction(getWorkerDatabase().db, { businessId, actorType: "worker" }, async (tx) => {
+    const workerDb = getWorkerDatabase().db;
+    const inserted = await withBusinessTransaction(workerDb, { businessId, actorType: "worker" }, async (tx) => {
       const [stored] = await tx
         .insert(providerEvents)
         .values({
@@ -100,30 +104,35 @@ export async function POST(request: Request) {
         })
         .onConflictDoNothing()
         .returning({ id: providerEvents.id });
-
-      if (stored) {
-        await enqueueOutbox(tx, {
-          topic: "dograh.cod.outcome_received",
-          businessId,
-          aggregateType: "provider_event",
-          aggregateId: stored.id,
-          dedupeKey: `provider-event:dograh:${deliveryId}`,
-          payload: {
-            providerEventId: stored.id,
-            callId: payload.call_id,
-            orderAttemptId: payload.order_attempt_id ?? null,
-            orderReference: payload.order_reference ?? null,
-            outcome,
-          },
-        });
-      }
       return Boolean(stored);
     });
+
+    const applied = await applyDograhOrderCallOutcome(
+      { db: workerDb },
+      {
+        businessId,
+        orderAttemptId: isUuid(rawAttemptId) ? rawAttemptId : null,
+        dograhRunId: parsedRunId,
+        disposition: outcome.disposition,
+        confirmedAddress: payload.confirmed_address,
+        orderModifications: payload.order_modifications,
+        finalCodPriceTnd: payload.final_cod_price_tnd,
+        courierDeliveryNotes: payload.courier_delivery_notes,
+        secondaryPhone: payload.secondary_phone,
+        durationSeconds: outcome.callDurationSeconds,
+        recordingUrl: outcome.recordingUrl,
+        transcriptUrl: outcome.transcriptUrl,
+        extractedJson: payload,
+      },
+    );
 
     return NextResponse.json({
       accepted: true,
       persisted: inserted,
-      duplicate: !inserted,
+      duplicate: !inserted || applied.duplicate,
+      orderUpdated: applied.applied,
+      orderId: applied.orderId,
+      newOrderStatus: applied.newOrderStatus,
       deliveryId,
       callId: payload.call_id,
       outcome,

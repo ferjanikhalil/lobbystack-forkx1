@@ -13,7 +13,9 @@ import { claimNumberProvisioning, completeNumberProvisioning, desiredNumberRouti
 import { createWebhookSender, processWebhookDelivery, pruneApiHistory, type WebhookSender } from "@lobbystack/domain";
 import { LIVE_RECORDING_ATTEMPTS, listBusinessesWithOpenLiveCalls, listOpenLiveCalls, liveCallHasRecording, persistCallRecording, retryLiveCallRecording, type OpenLiveCall } from "@lobbystack/domain";
 import { expireTeamRequest } from "@lobbystack/domain";
+import { applyDograhOrderCallOutcome, enqueueDueOrderRetries, listStaleOrderCallAttempts, prepareOrderCallPlacement, recordOrderCallPlaced, recordOrderCallPlacementError } from "@lobbystack/domain";
 import type { DomainContext } from "@lobbystack/domain";
+import { DograhProviderError, type DograhProvider } from "@lobbystack/providers/dograh/dograhProvider";
 import { numberReleaseEmailSubject, numberTrialEmailSubject, type SmtpEmailProvider } from "@lobbystack/providers/email/smtp";
 import type { RuntimeStorageProvider } from "@lobbystack/providers/storage/provider";
 import type { TwilioProvider } from "@lobbystack/providers/twilio/twilioProvider";
@@ -65,6 +67,8 @@ export type WorkerDependencies = {
   calendar?: CalendarOperations;
   /** Sends Instagram direct messages. Without it, Instagram replies are marked failed. */
   instagram?: InstagramOperations;
+  /** Outbound COD voice-agent provider (Dograh). Without it, order.call.* jobs skip cleanly. */
+  dograh?: Pick<DograhProvider, "placeCall" | "getRun">;
   productAnalytics?: { capture(events: Array<{ event: string; distinctId: string; properties: Record<string, unknown>; timestamp: string }>): Promise<void> };
   realtime?: Redis;
   /** Downloads OpenAI's stored recording of a GPT-Live session. */
@@ -876,6 +880,102 @@ async function dispatchJob(job: JobEnvelope, dependencies: WorkerDependencies, e
       const event = realtimeEventSchema.parse({ id: randomUUID(), type: String(job.payload.type ?? "document.progressed"), businessId: businessIdOrThrow(job), entityId: typeof job.payload.entityId === "string" ? job.payload.entityId : undefined, revision: typeof job.payload.revision === "number" ? job.payload.revision : undefined, occurredAt: new Date().toISOString(), payload: job.payload, trace: job.trace });
       await dependencies.realtime.publish(`${process.env.REDIS_PREFIX ?? "lobbystack"}:realtime:${event.businessId}`, JSON.stringify(event));
       return { status: "completed", ...(event.entityId ? { entityId: event.entityId } : {}) };
+    }
+    case "order.call.place": {
+      const businessId = businessIdOrThrow(job);
+      const orderId = typeof job.payload.orderId === "string" ? job.payload.orderId : "";
+      if (!orderId || !dependencies.dograh) return { status: "skipped", ...(orderId ? { entityId: orderId } : {}) };
+      const prepared = await prepareOrderCallPlacement(dependencies.domain, { businessId, orderId });
+      if (prepared.status === "skipped") return { status: "skipped", entityId: orderId };
+      if (prepared.status === "deferred") return { status: "deferred", entityId: orderId, retryAt: prepared.retryAt };
+      try {
+        const placed = await dependencies.dograh.placeCall(prepared.request);
+        await recordOrderCallPlaced(dependencies.domain, {
+          businessId,
+          orderId,
+          attemptId: prepared.attemptId,
+          dograhRunId: placed.workflowRunId,
+          dograhWorkflowRunName: placed.workflowRunName,
+        });
+        return { status: "completed", entityId: prepared.attemptId };
+      } catch (error) {
+        const isConcurrency = error instanceof DograhProviderError && error.isConcurrencyLimit;
+        const message = error instanceof Error ? error.message : String(error);
+        await recordOrderCallPlacementError(dependencies.domain, {
+          businessId,
+          orderId,
+          attemptId: prepared.attemptId,
+          errorText: message,
+          ...(isConcurrency ? { retryDelaySeconds: 120 } : {}),
+        });
+        // Do NOT rethrow: order.call.place runs with attempts=1 and schedules retries explicitly via nextRetryAt.
+        return { status: "completed", entityId: prepared.attemptId };
+      }
+    }
+    case "order.call.reconcile": {
+      const businessId = businessIdOrThrow(job);
+      if (!dependencies.dograh) return { status: "skipped", entityId: businessId };
+      const staleBefore = new Date(Date.now() - 10 * 60_000);
+      const hardTimeoutBefore = new Date(Date.now() - 30 * 60_000);
+      const staleAttempts = await listStaleOrderCallAttempts(dependencies.domain, { businessId, staleBefore });
+      let reconciled = 0;
+      for (const attempt of staleAttempts) {
+        if (attempt.dograhRunId == null) {
+          if (attempt.placedAt && attempt.placedAt <= hardTimeoutBefore) {
+            await recordOrderCallPlacementError(dependencies.domain, {
+              businessId,
+              orderId: attempt.orderId,
+              attemptId: attempt.id,
+              errorText: "Timed out before Dograh returned a workflow_run_id.",
+            });
+            reconciled += 1;
+          }
+          continue;
+        }
+        try {
+          const run = await dependencies.dograh.getRun({ runId: attempt.dograhRunId });
+          if (!run.isCompleted) {
+            if (attempt.placedAt && attempt.placedAt <= hardTimeoutBefore) {
+              await applyDograhOrderCallOutcome(dependencies.domain, {
+                businessId,
+                orderAttemptId: attempt.id,
+                dograhRunId: attempt.dograhRunId,
+                disposition: "pipeline_error",
+              });
+              reconciled += 1;
+            }
+            continue;
+          }
+          const gathered = run.gatheredContext;
+          const disposition = typeof gathered.call_disposition === "string" && gathered.call_disposition.trim() ? gathered.call_disposition : "negotiation_in_progress";
+          const rawDuration = run.usageInfo.call_duration_seconds;
+          await applyDograhOrderCallOutcome(dependencies.domain, {
+            businessId,
+            orderAttemptId: attempt.id,
+            dograhRunId: attempt.dograhRunId,
+            disposition,
+            confirmedAddress: typeof gathered.confirmed_address === "string" ? gathered.confirmed_address : null,
+            orderModifications: typeof gathered.order_modifications === "string" ? gathered.order_modifications : null,
+            finalCodPriceTnd: typeof gathered.final_cod_price_tnd === "string" || typeof gathered.final_cod_price_tnd === "number" ? gathered.final_cod_price_tnd : null,
+            courierDeliveryNotes: typeof gathered.courier_delivery_notes === "string" ? gathered.courier_delivery_notes : null,
+            secondaryPhone: typeof gathered.secondary_phone === "string" ? gathered.secondary_phone : null,
+            durationSeconds: typeof rawDuration === "number" && Number.isFinite(rawDuration) ? Math.round(rawDuration) : null,
+            costUsd: run.costUsd,
+            recordingUrl: run.recordingUrl,
+            transcriptUrl: run.transcriptUrl,
+            extractedJson: gathered,
+          });
+          reconciled += 1;
+        } catch {
+          // Leave attempt for the next reconciliation sweep on transient polling errors.
+        }
+      }
+      return { status: reconciled > 0 ? "completed" : "skipped", entityId: `${businessId}:${reconciled}` };
+    }
+    case "order.call.retrySweep": {
+      const businessId = businessIdOrThrow(job);
+      const queued = await enqueueDueOrderRetries(dependencies.domain, { businessId });
+      return { status: queued > 0 ? "completed" : "skipped", entityId: `${businessId}:${queued}` };
     }
   }
   throw new Error(`Worker handler is not configured for ${(job as JobEnvelope).type}.`);
