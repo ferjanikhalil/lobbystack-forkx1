@@ -13,7 +13,8 @@ import {
   AlertCircle,
 } from "lucide-react";
 
-type LandingLocale = "fr" | "en";
+type AppLocale = "fr" | "en";
+type LandingLang = "fr" | "en" | "tn";
 type CallPhase = "idle" | "active" | "confirmed" | "review";
 
 function formatInt(n: number): string {
@@ -21,7 +22,7 @@ function formatInt(n: number): string {
 }
 
 const COPY: Record<
-  LandingLocale,
+  LandingLang,
   {
     nav: {
       how: string;
@@ -227,11 +228,108 @@ const COPY: Record<
       button: "Start free now",
     },
   },
+  tn: {
+    nav: {
+      how: "كيفاش يخدم",
+      roi: "الربح",
+      pricing: "الأسوام",
+      login: "دخول",
+      cta: "جرّب بلاش",
+    },
+    hero: {
+      h1Start: "أكّد كل كوموند",
+      h1Emphasis: "COD بالدارجة",
+      h1End: "أوتوماتيك.",
+      sub: "الذكاء الاصطناعي متاعنا يكلّم الكليون في ثواني بعد الكوموند، يأكّد العنوان والسوم بالدينار بالدارجة التونسية، ويبعث الكولي ديريكت لشركة التوصيل.",
+      cta: "جرّب بلاش توّا",
+      note: "30 مكالمة بلاش · من غير كارت بنكية · Shopify و WooCommerce و CSV",
+    },
+    phone: {
+      incoming: "مكالمة ذكاء اصطناعي · +216",
+      caller: "متجرك (الذكاء الاصطناعي)",
+      orderLine: "#CMD-1042 · ساعة سبور · 96 دينار",
+      answer: "جرّب المكالمة توّا",
+      tapHint: "انزل باش تسمع صوتنا الحقيقي بالدارجة التونسية",
+      speaking: "مكالمة جارية · بالدارجة التونسية",
+      derjaLine: "عسلامة سي أمين، نكلمك من متجر الأمانة بخصوص الكوموند متاعك بـ 96 دينار بالتوصيل. نأكدولك العنوان في تونس؟",
+      confirmBtn: "نأكّد",
+      changeBtn: "نبدّل",
+      hangup: "قصّ",
+      confirmedTitle: "الكوموند تأكّدت",
+      confirmedSub: "الكولي تبعث أوتوماتيك · First Delivery #FD-998877",
+      reviewTitle: "تبعثت للمراجعة",
+      reviewSub: "التسجيل والتعديل حاضرين في قائمة المراجعة",
+      replay: "عاود التجربة",
+    },
+    steps: [
+      { num: "01", title: "الكوموند توصل", line: "من Shopify ولا WooCommerce ولا CSV. النوامر +216 تتثبّت وحدها." },
+      { num: "02", title: "مكالمة بالدارجة", line: "يأكّد العنوان والسوم بالدينار، ويعاود يطلب وحدو كان ما جاوبش." },
+      { num: "03", title: "التوصيل يخرج أوتوماتيك", line: "First Delivery ولا Aramex ولا Webhook ولا CSV بكليك واحد." },
+    ],
+    roi: {
+      title: "قدّاش تخسر في الروتورات (الرجوع) كل شهر؟",
+      ordersLabel: "عدد الكوموندات في الشهر",
+      savedLabel: "الربح المقدّر / شهر",
+      returnsLabel: "روتور تتفاداه / شهر",
+    },
+    pricing: {
+      title: "أسوام واضحة بالدينار التونسي.",
+      cta: "ابدأ توّا",
+      tiers: [
+        {
+          name: "تجريبي",
+          price: "0 TND",
+          period: "/ شهر",
+          perks: ["30 مكالمة ذكاء اصطناعي / شهر", "CSV + تثبّت من نوامر +216", "تصدير الكوموندات المؤكدة"],
+        },
+        {
+          name: "نمو",
+          price: "149 TND",
+          period: "/ شهر",
+          highlighted: true,
+          perks: ["500 مكالمة ذكاء اصطناعي / شهر", "ربط Shopify و WooCommerce", "ربط First Delivery و Aramex"],
+        },
+        {
+          name: "برو",
+          price: "399 TND",
+          period: "/ شهر",
+          perks: ["2 000 مكالمة ذكاء اصطناعي / شهر", "REST API v1 + فريق عمل", "شحن أوتوماتيك بعد التأكيد"],
+        },
+      ],
+    },
+    cta: {
+      title: "حاضر باش تنقّص الروتورات متاعك؟",
+      button: "حلّ كونط بلاش توّا",
+    },
+  },
 };
 
-export function CodLandingPage({ locale }: { locale: LandingLocale }) {
-  const c = COPY[locale];
-  const otherLocale: LandingLocale = locale === "fr" ? "en" : "fr";
+const LANG_OPTIONS: Array<{ id: LandingLang; short: string; full: string }> = [
+  { id: "en", short: "EN", full: "English" },
+  { id: "fr", short: "FR", full: "Français" },
+  { id: "tn", short: "تونسي", full: "دارجة تونسية" },
+];
+
+export function CodLandingPage({
+  locale,
+  initialLang,
+}: {
+  locale: AppLocale;
+  initialLang?: LandingLang;
+}) {
+  const [lang, setLang] = useState<LandingLang>(initialLang ?? locale);
+  const c = COPY[lang];
+  const isRtl = lang === "tn";
+  const authLocale: AppLocale = lang === "fr" ? "fr" : lang === "en" ? "en" : locale;
+
+  const selectLang = (next: LandingLang) => {
+    setLang(next);
+    if (typeof window !== "undefined") {
+      const targetUrl =
+        next === "tn" ? `/${locale}/landing?lang=tn` : `/${next}/landing`;
+      window.history.replaceState(null, "", targetUrl);
+    }
+  };
 
   const [phase, setPhase] = useState<CallPhase>("idle");
   const [seconds, setSeconds] = useState(0);
@@ -276,13 +374,16 @@ export function CodLandingPage({ locale }: { locale: LandingLocale }) {
   const formattedTime = `00:${String(seconds).padStart(2, "0")}`;
 
   return (
-    <div className="min-h-screen bg-white text-[#171717] antialiased selection:bg-[#171717] selection:text-white">
+    <div
+      dir={isRtl ? "rtl" : "ltr"}
+      className="min-h-screen bg-white text-[#171717] antialiased selection:bg-[#171717] selection:text-white"
+    >
       <audio ref={audioRef} src="/audio/derja-cod-sample.wav" preload="none" />
 
       {/* Ultra-Clean Sticky Header */}
       <header className="sticky top-0 z-40 border-b border-neutral-200/80 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Link href={`/${locale}/landing`} className="flex shrink-0 items-center gap-2 text-[#171717]">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-3 sm:px-6">
+          <Link href={`/${authLocale}/landing`} className="flex shrink-0 items-center gap-2 text-[#171717]">
             <img src="/brand/logo-icon.svg" alt="" aria-hidden="true" className="size-6 shrink-0" />
             <span className="text-base font-semibold tracking-tight whitespace-nowrap">LobbyStack</span>
           </Link>
@@ -293,25 +394,45 @@ export function CodLandingPage({ locale }: { locale: LandingLocale }) {
             <a href="#pricing" className="hover:text-[#171717]">{c.nav.pricing}</a>
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <Link
-              href={`/${otherLocale}/landing`}
-              className="rounded-full border border-neutral-200 px-2.5 py-1 font-mono text-xs font-medium whitespace-nowrap text-neutral-600 uppercase hover:border-neutral-400 hover:text-[#171717]"
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* 3-Way Language Switcher: EN | FR | تونسي */}
+            <div
+              role="group"
+              aria-label="Language"
+              dir="ltr"
+              className="inline-flex items-center rounded-full border border-neutral-200 bg-neutral-50 p-0.5"
             >
-              {otherLocale}
-            </Link>
+              {LANG_OPTIONS.map((opt) => {
+                const active = lang === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => selectLang(opt.id)}
+                    aria-pressed={active}
+                    className={`cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-nowrap transition-colors sm:px-2.5 sm:text-xs ${
+                      active
+                        ? "bg-[#171717] text-white"
+                        : "text-neutral-600 hover:text-[#171717]"
+                    }`}
+                  >
+                    {opt.short}
+                  </button>
+                );
+              })}
+            </div>
             <Link
-              href={`/${locale}/login`}
+              href={`/${authLocale}/login`}
               className="hidden rounded-full px-3.5 py-2 text-sm font-medium whitespace-nowrap text-neutral-700 hover:bg-neutral-100 sm:inline-flex"
             >
               {c.nav.login}
             </Link>
             <Link
-              href={`/${locale}/signup`}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#171717] px-4 text-xs font-medium whitespace-nowrap text-white hover:bg-neutral-800 sm:text-sm"
+              href={`/${authLocale}/signup`}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#171717] px-3.5 text-xs font-medium whitespace-nowrap text-white hover:bg-neutral-800 sm:px-4 sm:text-sm"
             >
               <span>{c.nav.cta}</span>
-              <ArrowRight className="size-3.5 shrink-0" />
+              <ArrowRight className="size-3.5 shrink-0 rtl:rotate-180" />
             </Link>
           </div>
         </div>
@@ -319,26 +440,26 @@ export function CodLandingPage({ locale }: { locale: LandingLocale }) {
 
       <main>
         {/* HERO — Minimal copy on left, Interactive iPhone on right */}
-        <section className="mx-auto grid max-w-6xl items-center gap-12 px-4 pt-12 pb-16 sm:px-6 lg:min-h-[calc(100svh-4rem)] lg:grid-cols-12 lg:py-12">
+        <section className="mx-auto grid max-w-6xl items-center gap-8 px-4 pt-8 pb-12 sm:gap-12 sm:px-6 sm:pt-12 sm:pb-16 lg:min-h-[calc(100svh-4rem)] lg:grid-cols-12 lg:py-12">
           {/* Left: Instant 3-second pitch */}
           <div className="lg:col-span-6">
-            <h1 className="text-4xl font-semibold tracking-tight text-[#171717] sm:text-5xl lg:text-[3.6rem] lg:leading-[1.06]">
+            <h1 className="text-4xl font-semibold tracking-tight text-[#171717] sm:text-5xl lg:text-[3.6rem] lg:leading-[1.12]">
               {c.hero.h1Start}{" "}
               <span className="underline decoration-2 underline-offset-4">{c.hero.h1Emphasis}</span>{" "}
               {c.hero.h1End}
             </h1>
 
-            <p className="mt-6 max-w-[46ch] text-base leading-relaxed text-neutral-600 sm:text-lg">
+            <p className="mt-5 max-w-[46ch] text-base leading-relaxed text-neutral-600 sm:mt-6 sm:text-lg">
               {c.hero.sub}
             </p>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3">
+            <div className="mt-6 flex flex-wrap items-center gap-3 sm:mt-8">
               <Link
-                href={`/${locale}/signup`}
+                href={`/${authLocale}/signup`}
                 className="inline-flex h-12 items-center gap-2 rounded-full bg-[#171717] px-8 text-sm font-medium whitespace-nowrap text-white transition-all hover:bg-neutral-800"
               >
                 <span>{c.hero.cta}</span>
-                <ArrowRight className="size-4" />
+                <ArrowRight className="size-4 rtl:rotate-180" />
               </Link>
             </div>
 
@@ -367,8 +488,9 @@ export function CodLandingPage({ locale }: { locale: LandingLocale }) {
                     <span className="absolute size-24 rounded-full bg-emerald-500/25" />
                     <button
                       type="button"
+                      tabIndex={-1}
+                      aria-hidden="true"
                       onClick={() => void startDemoCall()}
-                      aria-label={c.phone.answer}
                       className="relative inline-flex size-20 cursor-pointer items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/40 transition-transform hover:scale-105 active:scale-95"
                     >
                       <Phone className="size-8" />
@@ -383,7 +505,7 @@ export function CodLandingPage({ locale }: { locale: LandingLocale }) {
                     >
                       {c.phone.answer}
                     </button>
-                    <p className="mt-2.5 text-[11px] text-neutral-400">{c.phone.tapHint}</p>
+                    <p className="mt-2.5 text-xs text-neutral-300">{c.phone.tapHint}</p>
                   </div>
                 </div>
               ) : phase === "active" ? (
@@ -468,11 +590,11 @@ export function CodLandingPage({ locale }: { locale: LandingLocale }) {
 
                   <div className="flex w-full flex-col gap-2">
                     <Link
-                      href={`/${locale}/signup`}
+                      href={`/${authLocale}/signup`}
                       className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-white py-3 text-xs font-semibold text-[#171717] hover:bg-neutral-200"
                     >
                       <span>{c.hero.cta}</span>
-                      <ArrowRight className="size-3.5" />
+                      <ArrowRight className="size-3.5 rtl:rotate-180" />
                     </Link>
                     <button
                       type="button"
@@ -577,7 +699,7 @@ export function CodLandingPage({ locale }: { locale: LandingLocale }) {
                 </div>
 
                 <Link
-                  href={`/${locale}/signup`}
+                  href={`/${authLocale}/signup`}
                   className={`mt-8 inline-flex h-10 items-center justify-center rounded-full text-sm font-medium transition-colors ${
                     tier.highlighted
                       ? "bg-white text-[#171717] hover:bg-neutral-200"
@@ -593,14 +715,14 @@ export function CodLandingPage({ locale }: { locale: LandingLocale }) {
 
         {/* Minimal Dark CTA */}
         <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
-          <div className="flex flex-col items-center justify-between gap-6 rounded-3xl bg-[#171717] px-8 py-12 text-center text-white sm:flex-row sm:text-left">
+          <div className="flex flex-col items-center justify-between gap-6 rounded-3xl bg-[#171717] px-8 py-12 text-center text-white sm:flex-row sm:text-start">
             <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{c.cta.title}</h2>
             <Link
-              href={`/${locale}/signup`}
+              href={`/${authLocale}/signup`}
               className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-white px-7 text-sm font-semibold whitespace-nowrap text-[#171717] hover:bg-neutral-200"
             >
               <span>{c.cta.button}</span>
-              <ArrowRight className="size-4" />
+              <ArrowRight className="size-4 rtl:rotate-180" />
             </Link>
           </div>
         </section>
@@ -613,12 +735,19 @@ export function CodLandingPage({ locale }: { locale: LandingLocale }) {
             <img src="/brand/logo-icon.svg" alt="" aria-hidden="true" className="size-5 shrink-0" />
             <span className="font-semibold">LobbyStack COD</span>
           </div>
-          <div className="flex items-center gap-5">
-            <Link href={`/${otherLocale}/landing`} className="hover:text-[#171717]">
-              {otherLocale === "fr" ? "Français" : "English"}
-            </Link>
-            <Link href={`/${locale}/login`} className="hover:text-[#171717]">{c.nav.login}</Link>
-            <Link href={`/${locale}/signup`} className="hover:text-[#171717]">{c.nav.cta}</Link>
+          <div className="flex flex-wrap items-center gap-4 sm:gap-5">
+            {LANG_OPTIONS.filter((opt) => opt.id !== lang).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => selectLang(opt.id)}
+                className="cursor-pointer hover:text-[#171717]"
+              >
+                {opt.full}
+              </button>
+            ))}
+            <Link href={`/${authLocale}/login`} className="hover:text-[#171717]">{c.nav.login}</Link>
+            <Link href={`/${authLocale}/signup`} className="hover:text-[#171717]">{c.nav.cta}</Link>
             <span>© 2026</span>
           </div>
         </div>
