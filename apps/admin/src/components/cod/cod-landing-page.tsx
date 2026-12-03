@@ -310,17 +310,18 @@ const LANG_OPTIONS: Array<{ id: LandingLang; short: string; full: string }> = [
   { id: "tn", short: "تونسي", full: "دارجة تونسية" },
 ];
 
-export function CodLandingPage({
-  locale,
-  initialLang,
-}: {
-  locale: AppLocale;
-  initialLang?: LandingLang;
-}) {
-  const [lang, setLang] = useState<LandingLang>(initialLang ?? locale);
+export function CodLandingPage({ locale }: { locale: AppLocale }) {
+  const [lang, setLang] = useState<LandingLang>(locale);
   const c = COPY[lang];
   const isRtl = lang === "tn";
   const authLocale: AppLocale = lang === "fr" ? "fr" : lang === "en" ? "en" : locale;
+
+  useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("lang")?.toLowerCase();
+    if (param === "tn") {
+      setLang("tn");
+    }
+  }, []);
 
   const selectLang = (next: LandingLang) => {
     setLang(next);

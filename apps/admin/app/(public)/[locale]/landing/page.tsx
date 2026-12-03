@@ -3,20 +3,10 @@ import { CodLandingPage } from "@/components/cod/cod-landing-page";
 
 export async function generateMetadata({
   params,
-  searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ lang?: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  const { lang } = await searchParams;
-  if (lang?.toLowerCase() === "tn") {
-    return {
-      title: "LobbyStack COD — تأكيد كوموندات الـ COD بالدارجة التونسية بالذكاء الاصطناعي",
-      description:
-        "أكّد كوموندات الكاش عند التسليم أوتوماتيك بالدارجة التونسية، نقّص الروتورات وابعث ديريكت مع First Delivery و Aramex.",
-    };
-  }
   const isFr = locale.toLowerCase().startsWith("fr");
   return isFr
     ? {
@@ -33,14 +23,10 @@ export async function generateMetadata({
 
 export default async function CodLandingRoute({
   params,
-  searchParams,
 }: {
   params: Promise<{ locale: string }>;
-  searchParams: Promise<{ lang?: string }>;
 }) {
   const { locale } = await params;
-  const { lang } = await searchParams;
   const appLocale = locale.toLowerCase().startsWith("fr") ? "fr" : "en";
-  const initialLang = lang?.toLowerCase() === "tn" ? "tn" : appLocale;
-  return <CodLandingPage locale={appLocale} initialLang={initialLang} />;
+  return <CodLandingPage locale={appLocale} />;
 }
