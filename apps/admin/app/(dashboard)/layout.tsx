@@ -19,7 +19,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const requestHeaders = await headers();
   const { locale, source } = localeFromRequestHeaders(requestHeaders);
   const session = await getSession(new Headers(requestHeaders));
-  if (!session) redirect(localizePublicPath("/login", locale));
+  const codModeEnabled = isCodModeEnabled(process.env);
+  if (!session) redirect(localizePublicPath(codModeEnabled ? "/landing" : "/login", locale));
   const onboarding = await getActiveOnboardingState(getAppDatabase().db, session.user.id);
   if (onboarding.stage !== "complete") redirect(resolveOnboardingRoute(onboarding.stage));
   const sidebarOpen = (await cookies()).get("sidebar_state")?.value !== "false";
@@ -28,7 +29,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <DashboardShell
         sidebarOpen={sidebarOpen}
         widgetsEnabled={isWidgetKeyIssuanceEnabled(process.env)}
-        codModeEnabled={isCodModeEnabled(process.env)}
+        codModeEnabled={codModeEnabled}
         user={{
           email: session.user.email ?? "",
           name: session.user.name ?? session.user.email ?? "",

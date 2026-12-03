@@ -6,6 +6,7 @@ const publicRouteSections = new Set([
   "confirm-email-change",
   "demo",
   "forgot-password",
+  "landing",
   "login",
   "reset-password",
   "signup",
