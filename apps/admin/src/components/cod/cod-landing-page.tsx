@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   Mic,
+  MicOff,
   Phone,
   PhoneOff,
   RotateCcw,
@@ -19,6 +20,12 @@ type AppLocale = "fr" | "en";
 type LandingLang = "fr" | "en" | "tn";
 type CallPhase = "idle" | "active" | "confirmed" | "review";
 type CallMode = "connecting" | "live" | "sample";
+
+const ORDER_PRESETS = [
+  { label: "Watch · 96", product: "Sport Watch", price: 96 },
+  { label: "Sneakers · 120", product: "Sneakers", price: 120 },
+  { label: "Perfume · 85", product: "Perfume", price: 85 },
+];
 
 function formatInt(n: number): string {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
@@ -46,7 +53,7 @@ const COPY: Record<
       incoming: string;
       caller: string;
       customizeToggle: string;
-      nameLabel: string;
+      namePlaceholder: string;
       productLabel: string;
       qtyLabel: string;
       priceLabel: string;
@@ -54,6 +61,8 @@ const COPY: Record<
       tapHint: string;
       connecting: string;
       liveVoice: string;
+      micActive: string;
+      micMuted: string;
       sampleFallback: string;
       derjaLine: string;
       confirmBtn: string;
@@ -108,8 +117,8 @@ const COPY: Record<
     phone: {
       incoming: "Appel IA entrant · +216",
       caller: "Votre Boutique (IA Derja)",
-      customizeToggle: "Personnaliser la commande",
-      nameLabel: "Client",
+      customizeToggle: "Personnaliser le produit",
+      namePlaceholder: "Votre prénom (ex: Khalil)",
       productLabel: "Produit",
       qtyLabel: "Qté",
       priceLabel: "Prix TND",
@@ -117,6 +126,8 @@ const COPY: Record<
       tapHint: "Parlez en Derja avec notre vrai agent IA",
       connecting: "Connexion à l'agent Derja...",
       liveVoice: "Appel IA en direct · Parlez",
+      micActive: "Micro actif",
+      micMuted: "Micro coupé",
       sampleFallback: "Audio démo · Autorisez le micro pour le direct",
       derjaLine: "عسلامة، نكلمك من متجر الأمانة بخصوص الكوموند متاعك. نأكدولك العنوان؟",
       confirmBtn: "Confirmer",
@@ -188,8 +199,8 @@ const COPY: Record<
     phone: {
       incoming: "Incoming AI Call · +216",
       caller: "Your Store (Derja AI)",
-      customizeToggle: "Customize order",
-      nameLabel: "Name",
+      customizeToggle: "Customize product & price",
+      namePlaceholder: "Your first name (e.g. Khalil)",
       productLabel: "Product",
       qtyLabel: "Qty",
       priceLabel: "Price TND",
@@ -197,6 +208,8 @@ const COPY: Record<
       tapHint: "Talk in Derja with our real AI voice agent",
       connecting: "Connecting to Derja AI...",
       liveVoice: "Live AI Call · Speak now",
+      micActive: "Mic live",
+      micMuted: "Mic muted",
       sampleFallback: "Sample audio · Allow mic for live AI",
       derjaLine: "عسلامة، نكلمك من متجر الأمانة بخصوص الكوموند متاعك. نأكدولك العنوان؟",
       confirmBtn: "Confirm",
@@ -268,8 +281,8 @@ const COPY: Record<
     phone: {
       incoming: "مكالمة ذكاء اصطناعي · +216",
       caller: "متجرك (الذكاء الاصطناعي)",
-      customizeToggle: "بدّل تفاصيل الكوموند",
-      nameLabel: "الاسم",
+      customizeToggle: "بدّل المنتوج والسوم",
+      namePlaceholder: "اسمك (مثلا: خليل)",
       productLabel: "المنتوج",
       qtyLabel: "الكمية",
       priceLabel: "السوم TND",
@@ -277,6 +290,8 @@ const COPY: Record<
       tapHint: "احكي بالدارجة ديريكت مع الذكاء الاصطناعي متاعنا",
       connecting: "جاري الربط مع الـ AI...",
       liveVoice: "مكالمة حقيقية · تفضل احكي",
+      micActive: "الميكرو يخدم",
+      micMuted: "الميكرو مسكّر",
       sampleFallback: "تسجيل تجريبي · فعّل الميكرو للمكالمة الحقيقية",
       derjaLine: "عسلامة، نكلمك من متجر الأمانة بخصوص الكوموند متاعك. نأكدولك العنوان؟",
       confirmBtn: "نأكّد",
@@ -364,20 +379,34 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
   const [seconds, setSeconds] = useState(0);
   const [monthlyOrders, setMonthlyOrders] = useState(600);
   const [showCustomize, setShowCustomize] = useState(false);
-  const [customerName, setCustomerName] = useState("Amine");
+  const [customerName, setCustomerName] = useState("");
   const [productName, setProductName] = useState("Sport Watch");
   const [quantity, setQuantity] = useState(1);
   const [priceTnd, setPriceTnd] = useState(96);
+  const [isMuted, setIsMuted] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
 
   const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
   const liveAudioRef = useRef<HTMLAudioElement | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const rafRef = useRef<number | null>(null);
   const callActiveRef = useRef(false);
 
   const cleanupLiveCall = () => {
     callActiveRef.current = false;
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    setMicLevel(0);
+    setIsMuted(false);
     if (wsRef.current) {
       try {
         wsRef.current.close();
@@ -406,6 +435,46 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
       sample.pause();
       sample.currentTime = 0;
     }
+  };
+
+  const startMicMeter = (stream: MediaStream) => {
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      audioCtxRef.current = ctx;
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.fftSize);
+
+      const tick = () => {
+        if (!callActiveRef.current) return;
+        analyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 1) {
+          const v = ((data[i] ?? 128) - 128) / 128;
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / data.length);
+        setMicLevel(Math.min(1, rms * 5));
+        rafRef.current = requestAnimationFrame(tick);
+      };
+      rafRef.current = requestAnimationFrame(tick);
+    } catch {
+      // Ignore Web Audio errors on restricted devices
+    }
+  };
+
+  const toggleMute = () => {
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    micStreamRef.current?.getAudioTracks().forEach((t) => {
+      t.enabled = !nextMuted;
+    });
   };
 
   useEffect(() => {
@@ -461,12 +530,13 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
         return;
       }
       micStreamRef.current = stream;
+      startMicMeter(stream);
 
       const initRes = await fetch("/api/demo/cod-call", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          customerName,
+          customerName: customerName.trim() || "Amine",
           productName,
           quantity,
           priceTnd,
@@ -741,16 +811,30 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
 
                   {showCustomize ? (
                     <div className="relative z-10 my-3 grid w-full grid-cols-2 gap-2 text-start">
-                      <label className="col-span-2 block">
-                        <span className="mb-1 block text-[10px] font-medium text-neutral-400">{c.phone.nameLabel}</span>
-                        <input
-                          type="text"
-                          value={customerName}
-                          maxLength={40}
-                          onChange={(e) => setCustomerName(e.target.value)}
-                          className="w-full rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white outline-none focus:border-emerald-400"
-                        />
-                      </label>
+                      <div className="col-span-2 flex flex-wrap gap-1.5">
+                        {ORDER_PRESETS.map((preset) => {
+                          const selected =
+                            productName === preset.product && priceTnd === preset.price;
+                          return (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() => {
+                                setProductName(preset.product);
+                                setPriceTnd(preset.price);
+                                setQuantity(1);
+                              }}
+                              className={`cursor-pointer rounded-full border px-2.5 py-1 font-mono text-[10px] transition-colors ${
+                                selected
+                                  ? "border-emerald-400 bg-emerald-500/20 text-emerald-300"
+                                  : "border-white/15 bg-white/5 text-neutral-300 hover:border-white/30 hover:text-white"
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                       <label className="col-span-2 block">
                         <span className="mb-1 block text-[10px] font-medium text-neutral-400">{c.phone.productLabel}</span>
                         <input
@@ -786,7 +870,7 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
                     </div>
                   ) : (
                     /* Pulsing Phone Orb */
-                    <div className="relative my-6 flex items-center justify-center">
+                    <div className="relative my-4 flex items-center justify-center">
                       <span className="pointer-events-none absolute size-32 animate-ping rounded-full bg-emerald-500/20" />
                       <span className="pointer-events-none absolute size-24 rounded-full bg-emerald-500/25" />
                       <button
@@ -802,6 +886,15 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
                   )}
 
                   <div className="relative z-10 w-full">
+                    <input
+                      type="text"
+                      value={customerName}
+                      maxLength={40}
+                      placeholder={c.phone.namePlaceholder}
+                      aria-label={c.phone.namePlaceholder}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      className="mb-2.5 w-full rounded-full border border-white/15 bg-white/10 px-4 py-2 text-center text-xs text-white placeholder:text-neutral-400 outline-none focus:border-emerald-400"
+                    />
                     <button
                       type="button"
                       onClick={() => void startDemoCall()}
@@ -825,6 +918,16 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
                     </div>
                     <div className="mt-1 text-base font-semibold">{c.phone.caller}</div>
                     <div className="mt-0.5 font-mono text-xs text-neutral-400">{formattedTime}</div>
+                    {callMode === "live" ? (
+                      <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] font-medium text-neutral-200">
+                        <span
+                          className={`size-1.5 rounded-full ${
+                            isMuted ? "bg-amber-400" : "animate-pulse bg-emerald-400"
+                          }`}
+                        />
+                        <span>{isMuted ? c.phone.micMuted : c.phone.micActive}</span>
+                      </div>
+                    ) : null}
                   </div>
 
                   {/* Live Waveform + Arabic Derja Subtitle */}
@@ -833,8 +936,15 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
                       {[16, 30, 22, 36, 18, 32, 24, 14].map((h, idx) => (
                         <span
                           key={idx}
-                          style={{ height: `${h}px` }}
-                          className="w-1.5 animate-pulse rounded-full bg-emerald-400"
+                          style={{
+                            height:
+                              callMode === "live"
+                                ? `${isMuted ? 8 : Math.max(8, Math.round(h * (0.35 + micLevel * 1.6)))}px`
+                                : `${h}px`,
+                          }}
+                          className={`w-1.5 rounded-full bg-emerald-400 transition-[height] duration-75 ${
+                            callMode !== "live" ? "animate-pulse" : ""
+                          }`}
                         />
                       ))}
                     </div>
@@ -863,14 +973,30 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
                         {c.phone.changeBtn}
                       </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => finishWith("idle")}
-                      className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-rose-600 py-2.5 text-xs font-semibold text-white hover:bg-rose-500"
-                    >
-                      <PhoneOff className="size-3.5" />
-                      <span>{c.phone.hangup}</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {callMode === "live" ? (
+                        <button
+                          type="button"
+                          onClick={toggleMute}
+                          aria-label={isMuted ? c.phone.micMuted : c.phone.micActive}
+                          className={`inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors ${
+                            isMuted
+                              ? "border-amber-500/40 bg-amber-500/20 text-amber-300"
+                              : "border-white/20 bg-white/10 text-white hover:bg-white/20"
+                          }`}
+                        >
+                          {isMuted ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => finishWith("idle")}
+                        className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-rose-600 py-2.5 text-xs font-semibold text-white hover:bg-rose-500"
+                      >
+                        <PhoneOff className="size-3.5" />
+                        <span>{c.phone.hangup}</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               ) : (
