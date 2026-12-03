@@ -718,7 +718,7 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
 
               {phase === "idle" ? (
                 <div className="flex min-h-[430px] flex-col items-center justify-between py-4 text-center">
-                  <div className="w-full">
+                  <div className="relative z-10 w-full">
                     <div className="font-mono text-[11px] text-emerald-400">{c.phone.incoming}</div>
                     <div className="mt-1.5 text-lg font-semibold">{c.phone.caller}</div>
                     <div
@@ -740,7 +740,7 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
                   </div>
 
                   {showCustomize ? (
-                    <div className="my-3 grid w-full grid-cols-2 gap-2 text-start">
+                    <div className="relative z-10 my-3 grid w-full grid-cols-2 gap-2 text-start">
                       <label className="col-span-2 block">
                         <span className="mb-1 block text-[10px] font-medium text-neutral-400">{c.phone.nameLabel}</span>
                         <input
@@ -787,8 +787,8 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
                   ) : (
                     /* Pulsing Phone Orb */
                     <div className="relative my-6 flex items-center justify-center">
-                      <span className="absolute size-32 animate-ping rounded-full bg-emerald-500/20" />
-                      <span className="absolute size-24 rounded-full bg-emerald-500/25" />
+                      <span className="pointer-events-none absolute size-32 animate-ping rounded-full bg-emerald-500/20" />
+                      <span className="pointer-events-none absolute size-24 rounded-full bg-emerald-500/25" />
                       <button
                         type="button"
                         tabIndex={-1}
@@ -801,7 +801,7 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
                     </div>
                   )}
 
-                  <div className="w-full">
+                  <div className="relative z-10 w-full">
                     <button
                       type="button"
                       onClick={() => void startDemoCall()}
