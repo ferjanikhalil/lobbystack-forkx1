@@ -6,9 +6,11 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Mic,
   Phone,
   PhoneOff,
   RotateCcw,
+  SlidersHorizontal,
   Truck,
   AlertCircle,
 } from "lucide-react";
@@ -16,6 +18,7 @@ import {
 type AppLocale = "fr" | "en";
 type LandingLang = "fr" | "en" | "tn";
 type CallPhase = "idle" | "active" | "confirmed" | "review";
+type CallMode = "connecting" | "live" | "sample";
 
 function formatInt(n: number): string {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
@@ -42,10 +45,16 @@ const COPY: Record<
     phone: {
       incoming: string;
       caller: string;
-      orderLine: string;
+      customizeToggle: string;
+      nameLabel: string;
+      productLabel: string;
+      qtyLabel: string;
+      priceLabel: string;
       answer: string;
       tapHint: string;
-      speaking: string;
+      connecting: string;
+      liveVoice: string;
+      sampleFallback: string;
       derjaLine: string;
       confirmBtn: string;
       changeBtn: string;
@@ -99,11 +108,17 @@ const COPY: Record<
     phone: {
       incoming: "Appel IA entrant · +216",
       caller: "Votre Boutique (IA Derja)",
-      orderLine: "#CMD-1042 · Montre Sport · 96 TND",
-      answer: "Tester l'appel maintenant",
-      tapHint: "Cliquez pour entendre la vraie voix tunisienne",
-      speaking: "Appel en cours · Derja tunisienne",
-      derjaLine: "عسلامة سي أمين، نكلمك من متجر الأمانة بخصوص الكوموند متاعك بـ 96 دينار بالتوصيل. نأكدولك العنوان في تونس؟",
+      customizeToggle: "Personnaliser la commande",
+      nameLabel: "Client",
+      productLabel: "Produit",
+      qtyLabel: "Qté",
+      priceLabel: "Prix TND",
+      answer: "Tester l'appel IA en direct",
+      tapHint: "Parlez en Derja avec notre vrai agent IA",
+      connecting: "Connexion à l'agent Derja...",
+      liveVoice: "Appel IA en direct · Parlez",
+      sampleFallback: "Audio démo · Autorisez le micro pour le direct",
+      derjaLine: "عسلامة، نكلمك من متجر الأمانة بخصوص الكوموند متاعك. نأكدولك العنوان؟",
       confirmBtn: "Confirmer",
       changeBtn: "Modifier",
       hangup: "Raccrocher",
@@ -173,11 +188,17 @@ const COPY: Record<
     phone: {
       incoming: "Incoming AI Call · +216",
       caller: "Your Store (Derja AI)",
-      orderLine: "#CMD-1042 · Sport Watch · 96 TND",
+      customizeToggle: "Customize order",
+      nameLabel: "Name",
+      productLabel: "Product",
+      qtyLabel: "Qty",
+      priceLabel: "Price TND",
       answer: "Test live AI call",
-      tapHint: "Click to hear our real Tunisian Derja voice",
-      speaking: "On call · Tunisian Derja",
-      derjaLine: "عسلامة سي أمين، نكلمك من متجر الأمانة بخصوص الكوموند متاعك بـ 96 دينار بالتوصيل. نأكدولك العنوان في تونس؟",
+      tapHint: "Talk in Derja with our real AI voice agent",
+      connecting: "Connecting to Derja AI...",
+      liveVoice: "Live AI Call · Speak now",
+      sampleFallback: "Sample audio · Allow mic for live AI",
+      derjaLine: "عسلامة، نكلمك من متجر الأمانة بخصوص الكوموند متاعك. نأكدولك العنوان؟",
       confirmBtn: "Confirm",
       changeBtn: "Modify",
       hangup: "Hang up",
@@ -247,11 +268,17 @@ const COPY: Record<
     phone: {
       incoming: "مكالمة ذكاء اصطناعي · +216",
       caller: "متجرك (الذكاء الاصطناعي)",
-      orderLine: "#CMD-1042 · ساعة سبور · 96 دينار",
-      answer: "جرّب المكالمة توّا",
-      tapHint: "انزل باش تسمع صوتنا الحقيقي بالدارجة التونسية",
-      speaking: "مكالمة جارية · بالدارجة التونسية",
-      derjaLine: "عسلامة سي أمين، نكلمك من متجر الأمانة بخصوص الكوموند متاعك بـ 96 دينار بالتوصيل. نأكدولك العنوان في تونس؟",
+      customizeToggle: "بدّل تفاصيل الكوموند",
+      nameLabel: "الاسم",
+      productLabel: "المنتوج",
+      qtyLabel: "الكمية",
+      priceLabel: "السوم TND",
+      answer: "جرّب المكالمة الحقيقية توّا",
+      tapHint: "احكي بالدارجة ديريكت مع الذكاء الاصطناعي متاعنا",
+      connecting: "جاري الربط مع الـ AI...",
+      liveVoice: "مكالمة حقيقية · تفضل احكي",
+      sampleFallback: "تسجيل تجريبي · فعّل الميكرو للمكالمة الحقيقية",
+      derjaLine: "عسلامة، نكلمك من متجر الأمانة بخصوص الكوموند متاعك. نأكدولك العنوان؟",
       confirmBtn: "نأكّد",
       changeBtn: "نبدّل",
       hangup: "قصّ",
@@ -333,40 +360,255 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
   };
 
   const [phase, setPhase] = useState<CallPhase>("idle");
+  const [callMode, setCallMode] = useState<CallMode>("connecting");
   const [seconds, setSeconds] = useState(0);
   const [monthlyOrders, setMonthlyOrders] = useState(600);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [showCustomize, setShowCustomize] = useState(false);
+  const [customerName, setCustomerName] = useState("Amine");
+  const [productName, setProductName] = useState("Sport Watch");
+  const [quantity, setQuantity] = useState(1);
+  const [priceTnd, setPriceTnd] = useState(96);
+
+  const sampleAudioRef = useRef<HTMLAudioElement | null>(null);
+  const liveAudioRef = useRef<HTMLAudioElement | null>(null);
+  const pcRef = useRef<RTCPeerConnection | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const callActiveRef = useRef(false);
+
+  const cleanupLiveCall = () => {
+    callActiveRef.current = false;
+    if (wsRef.current) {
+      try {
+        wsRef.current.close();
+      } catch {
+        // ignore
+      }
+      wsRef.current = null;
+    }
+    if (pcRef.current) {
+      try {
+        pcRef.current.close();
+      } catch {
+        // ignore
+      }
+      pcRef.current = null;
+    }
+    if (micStreamRef.current) {
+      micStreamRef.current.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+    }
+    if (liveAudioRef.current) {
+      liveAudioRef.current.srcObject = null;
+    }
+    const sample = sampleAudioRef.current;
+    if (sample) {
+      sample.pause();
+      sample.currentTime = 0;
+    }
+  };
+
+  useEffect(() => {
+    return () => cleanupLiveCall();
+  }, []);
 
   useEffect(() => {
     if (phase !== "active") return;
-    const id = setInterval(() => setSeconds((s) => s + 1), 1000);
+    const id = setInterval(() => {
+      setSeconds((s) => {
+        if (s >= 89) {
+          cleanupLiveCall();
+          setPhase("confirmed");
+          return 90;
+        }
+        return s + 1;
+      });
+    }, 1000);
     return () => clearInterval(id);
   }, [phase]);
 
-  const startDemoCall = async () => {
-    setSeconds(0);
-    setPhase("active");
-    const audio = audioRef.current;
-    if (audio) {
+  const playSampleFallback = async () => {
+    cleanupLiveCall();
+    setCallMode("sample");
+    const sample = sampleAudioRef.current;
+    if (sample) {
       try {
-        audio.currentTime = 0;
-        await audio.play();
+        sample.currentTime = 0;
+        await sample.play();
       } catch {
         // Ignore autoplay restrictions
       }
     }
   };
 
-  const stopAudio = () => {
-    const audio = audioRef.current;
-    if (audio) {
-      audio.pause();
-      audio.currentTime = 0;
+  const startDemoCall = async () => {
+    cleanupLiveCall();
+    setSeconds(0);
+    setShowCustomize(false);
+    setCallMode("connecting");
+    setPhase("active");
+    callActiveRef.current = true;
+
+    try {
+      if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+        await playSampleFallback();
+        return;
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!callActiveRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      micStreamRef.current = stream;
+
+      const initRes = await fetch("/api/demo/cod-call", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerName,
+          productName,
+          quantity,
+          priceTnd,
+        }),
+      });
+
+      if (!initRes.ok) {
+        await playSampleFallback();
+        return;
+      }
+
+      const session = (await initRes.json()) as {
+        dograhBaseUrl: string;
+        sessionToken: string;
+        workflowId: number;
+        workflowRunId: number;
+        turnCredentials?: {
+          username: string;
+          password: string;
+          uris: string[];
+        } | null;
+      };
+
+      if (!callActiveRef.current) return;
+
+      const iceServers: RTCIceServer[] = [{ urls: ["stun:stun.l.google.com:19302"] }];
+      if (session.turnCredentials?.uris?.length) {
+        iceServers.push({
+          urls: session.turnCredentials.uris,
+          username: session.turnCredentials.username,
+          credential: session.turnCredentials.password,
+        });
+      }
+
+      const pc = new RTCPeerConnection({ iceServers });
+      pcRef.current = pc;
+      const pcId = `ls_demo_${Math.random().toString(36).slice(2, 10)}`;
+
+      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+
+      pc.ontrack = (event) => {
+        if (event.track.kind === "audio" && liveAudioRef.current) {
+          liveAudioRef.current.srcObject = event.streams[0] ?? null;
+          void liveAudioRef.current.play().catch(() => {});
+        }
+      };
+
+      const wsUrl = `${session.dograhBaseUrl.replace(/^http/, "ws")}/api/v1/ws/public/signaling/${encodeURIComponent(session.sessionToken)}`;
+      const ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
+
+      pc.onicecandidate = (event) => {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(
+            JSON.stringify({
+              type: "ice-candidate",
+              payload: {
+                candidate: event.candidate
+                  ? {
+                      candidate: event.candidate.candidate,
+                      sdpMid: event.candidate.sdpMid,
+                      sdpMLineIndex: event.candidate.sdpMLineIndex,
+                    }
+                  : null,
+                pc_id: pcId,
+              },
+            }),
+          );
+        }
+      };
+
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === "connected") {
+          setCallMode("live");
+        } else if (pc.connectionState === "failed" && callActiveRef.current) {
+          void playSampleFallback();
+        }
+      };
+
+      ws.onopen = async () => {
+        try {
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          ws.send(
+            JSON.stringify({
+              type: "offer",
+              payload: {
+                sdp: offer.sdp,
+                type: "offer",
+                pc_id: pcId,
+                workflow_id: session.workflowId,
+                workflow_run_id: session.workflowRunId,
+              },
+            }),
+          );
+        } catch {
+          if (callActiveRef.current) {
+            await playSampleFallback();
+          }
+        }
+      };
+
+      ws.onmessage = async (event) => {
+        try {
+          const msg = JSON.parse(event.data as string) as {
+            type: string;
+            payload?: Record<string, unknown>;
+          };
+          if (msg.type === "answer" && msg.payload?.sdp) {
+            await pc.setRemoteDescription({
+              type: "answer",
+              sdp: String(msg.payload.sdp),
+            });
+            setCallMode("live");
+          } else if (msg.type === "ice-candidate" && msg.payload?.candidate) {
+            const cand = msg.payload.candidate as RTCIceCandidateInit;
+            await pc.addIceCandidate(cand);
+          } else if (msg.type === "call-ended" && callActiveRef.current) {
+            cleanupLiveCall();
+            setPhase("confirmed");
+          } else if (msg.type === "error" && callActiveRef.current) {
+            await playSampleFallback();
+          }
+        } catch {
+          // ignore malformed frames
+        }
+      };
+
+      ws.onerror = () => {
+        if (callActiveRef.current) {
+          void playSampleFallback();
+        }
+      };
+    } catch {
+      if (callActiveRef.current) {
+        await playSampleFallback();
+      }
     }
   };
 
   const finishWith = (next: "confirmed" | "review" | "idle") => {
-    stopAudio();
+    cleanupLiveCall();
     setPhase(next);
   };
 
@@ -379,7 +621,8 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
       dir={isRtl ? "rtl" : "ltr"}
       className="min-h-screen bg-white text-[#171717] antialiased selection:bg-[#171717] selection:text-white"
     >
-      <audio ref={audioRef} src="/audio/derja-cod-sample.wav" preload="none" />
+      <audio ref={sampleAudioRef} src="/audio/derja-cod-sample.wav" preload="none" />
+      <audio ref={liveAudioRef} autoPlay playsInline className="hidden" />
 
       {/* Ultra-Clean Sticky Header */}
       <header className="sticky top-0 z-40 border-b border-neutral-200/80 bg-white/95 backdrop-blur-md">
@@ -475,36 +718,97 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
 
               {phase === "idle" ? (
                 <div className="flex min-h-[430px] flex-col items-center justify-between py-4 text-center">
-                  <div>
+                  <div className="w-full">
                     <div className="font-mono text-[11px] text-emerald-400">{c.phone.incoming}</div>
-                    <div className="mt-2 text-lg font-semibold">{c.phone.caller}</div>
-                    <div className="mt-2 inline-block rounded-full border border-white/15 bg-white/10 px-3 py-1 font-mono text-[11px] text-neutral-200">
-                      {c.phone.orderLine}
+                    <div className="mt-1.5 text-lg font-semibold">{c.phone.caller}</div>
+                    <div
+                      dir="ltr"
+                      className="mt-2 inline-block max-w-full truncate rounded-full border border-white/15 bg-white/10 px-3 py-1 font-mono text-[11px] text-neutral-200"
+                    >
+                      #CMD-1042 · {productName || "Product"} × {quantity} · {priceTnd} TND
+                    </div>
+                    <div className="mt-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowCustomize((v) => !v)}
+                        className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-neutral-400 underline decoration-neutral-600 underline-offset-4 hover:text-white"
+                      >
+                        <SlidersHorizontal className="size-3" />
+                        <span>{c.phone.customizeToggle}</span>
+                      </button>
                     </div>
                   </div>
 
-                  {/* Pulsing Phone Orb */}
-                  <div className="relative my-6 flex items-center justify-center">
-                    <span className="absolute size-32 animate-ping rounded-full bg-emerald-500/20" />
-                    <span className="absolute size-24 rounded-full bg-emerald-500/25" />
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      aria-hidden="true"
-                      onClick={() => void startDemoCall()}
-                      className="relative inline-flex size-20 cursor-pointer items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/40 transition-transform hover:scale-105 active:scale-95"
-                    >
-                      <Phone className="size-8" />
-                    </button>
-                  </div>
+                  {showCustomize ? (
+                    <div className="my-3 grid w-full grid-cols-2 gap-2 text-start">
+                      <label className="col-span-2 block">
+                        <span className="mb-1 block text-[10px] font-medium text-neutral-400">{c.phone.nameLabel}</span>
+                        <input
+                          type="text"
+                          value={customerName}
+                          maxLength={40}
+                          onChange={(e) => setCustomerName(e.target.value)}
+                          className="w-full rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white outline-none focus:border-emerald-400"
+                        />
+                      </label>
+                      <label className="col-span-2 block">
+                        <span className="mb-1 block text-[10px] font-medium text-neutral-400">{c.phone.productLabel}</span>
+                        <input
+                          type="text"
+                          value={productName}
+                          maxLength={50}
+                          onChange={(e) => setProductName(e.target.value)}
+                          className="w-full rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white outline-none focus:border-emerald-400"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[10px] font-medium text-neutral-400">{c.phone.qtyLabel}</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={99}
+                          value={quantity}
+                          onChange={(e) => setQuantity(Math.max(1, Math.min(99, Number(e.target.value) || 1)))}
+                          className="w-full rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 font-mono text-xs text-white outline-none focus:border-emerald-400"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[10px] font-medium text-neutral-400">{c.phone.priceLabel}</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={9999}
+                          value={priceTnd}
+                          onChange={(e) => setPriceTnd(Math.max(1, Math.min(9999, Number(e.target.value) || 1)))}
+                          className="w-full rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 font-mono text-xs text-white outline-none focus:border-emerald-400"
+                        />
+                      </label>
+                    </div>
+                  ) : (
+                    /* Pulsing Phone Orb */
+                    <div className="relative my-6 flex items-center justify-center">
+                      <span className="absolute size-32 animate-ping rounded-full bg-emerald-500/20" />
+                      <span className="absolute size-24 rounded-full bg-emerald-500/25" />
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        aria-hidden="true"
+                        onClick={() => void startDemoCall()}
+                        className="relative inline-flex size-20 cursor-pointer items-center justify-center rounded-full bg-emerald-500 text-white shadow-lg shadow-emerald-500/40 transition-transform hover:scale-105 active:scale-95"
+                      >
+                        <Phone className="size-8" />
+                      </button>
+                    </div>
+                  )}
 
                   <div className="w-full">
                     <button
                       type="button"
                       onClick={() => void startDemoCall()}
-                      className="w-full cursor-pointer rounded-full bg-white py-3 text-sm font-semibold text-[#171717] transition-colors hover:bg-neutral-200"
+                      className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-white py-3 text-sm font-semibold text-[#171717] transition-colors hover:bg-neutral-200"
                     >
-                      {c.phone.answer}
+                      <Mic className="size-4" />
+                      <span>{c.phone.answer}</span>
                     </button>
                     <p className="mt-2.5 text-xs text-neutral-300">{c.phone.tapHint}</p>
                   </div>
@@ -512,7 +816,13 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
               ) : phase === "active" ? (
                 <div className="flex min-h-[430px] flex-col justify-between py-3">
                   <div className="text-center">
-                    <div className="font-mono text-[11px] text-emerald-400">{c.phone.speaking}</div>
+                    <div className="font-mono text-[11px] text-emerald-400">
+                      {callMode === "connecting"
+                        ? c.phone.connecting
+                        : callMode === "live"
+                          ? c.phone.liveVoice
+                          : c.phone.sampleFallback}
+                    </div>
                     <div className="mt-1 text-base font-semibold">{c.phone.caller}</div>
                     <div className="mt-0.5 font-mono text-xs text-neutral-400">{formattedTime}</div>
                   </div>
@@ -582,9 +892,9 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
                       {phase === "confirmed" ? c.phone.confirmedSub : c.phone.reviewSub}
                     </p>
                     {phase === "confirmed" ? (
-                      <div className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] text-emerald-300">
+                      <div dir="ltr" className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-mono text-[11px] text-emerald-300">
                         <Truck className="size-3.5" />
-                        <span>96.000 TND · Tunis</span>
+                        <span>{priceTnd}.000 TND · Tunis</span>
                       </div>
                     ) : null}
                   </div>
