@@ -32,6 +32,37 @@ function sanitizePositiveInt(value: unknown, fallback: number, min: number, max:
   return Math.min(max, Math.max(min, Math.round(n)));
 }
 
+const PRESET_PRODUCT_ARABIC: Record<string, { spoken: string; details: string }> = {
+  "sport watch": {
+    spoken: "ساعة سبور كحلة",
+    details:
+      "كاليتي ممتازة ومقاومة للماء، متوفرة بالألوان الأكحل والأزرق والأحمر والرمادي بنفس السوم، والتبديل مضمون",
+  },
+  sneakers: {
+    spoken: "سبادري سبور كحلة مقاس ثنين وأربعين",
+    details:
+      "كاليتي ممتازة ومريحة برشا، متوفرة بالألوان الأكحل والأبيض والرمادي وبالمقاسات من أربعين لخمسة وأربعين بنفس السوم",
+  },
+  perfume: {
+    spoken: "بارفان أوريجينال مية مللتر",
+    details:
+      "بارفان أوريجينال ثبات عالي يدوم نهار كامل، متوفر بالعبوة مية مللتر وبنفس السوم، والتبديل مضمون",
+  },
+};
+
+function buildArabicProductContext(productName: string, quantity: number): {
+  itemsSpoken: string;
+  productDetails: string;
+} {
+  const preset = PRESET_PRODUCT_ARABIC[productName.trim().toLowerCase()];
+  const baseSpoken = preset ? preset.spoken : productName;
+  const itemsSpoken = quantity > 1 ? `${quantity}× ${baseSpoken}` : baseSpoken;
+  const productDetails = preset
+    ? preset.details
+    : `${productName}، كاليتي ممتازة ومضمونة، متوفرة بالألوان الأكحل والأبيض والأزرق وبنفس السوم، والتوصيل سريع`;
+  return { itemsSpoken, productDetails };
+}
+
 export async function POST(request: Request) {
   const forwarded = request.headers.get("x-forwarded-for");
   const clientIp = forwarded?.split(",")[0]?.trim() || "unknown";
@@ -63,19 +94,19 @@ export async function POST(request: Request) {
   }
 
   const customerName = sanitizeText(body.customerName, "سي أمين", 48);
-  const productName = sanitizeText(body.productName, "ساعة سبور", 64);
+  const productName = sanitizeText(body.productName, "Sport Watch", 64);
   const quantity = sanitizePositiveInt(body.quantity, 1, 1, 99);
   const totalTnd = sanitizePositiveInt(body.priceTnd, 96, 1, 9999);
   const deliveryFee = totalTnd > 10 ? 7 : 0;
   const unitPrice = Math.max(1, Math.round((totalTnd - deliveryFee) / quantity));
-  const itemsSpoken = quantity > 1 ? `${quantity}× ${productName}` : productName;
+  const { itemsSpoken, productDetails } = buildArabicProductContext(productName, quantity);
 
   const contextVariables = {
     store_name: "متجر الأمانة",
     order_reference: "CMD-1042",
     customer_title_and_name: customerName,
     order_items_spoken: itemsSpoken,
-    product_details: `${productName}، كاليتي ممتازة ومضمونة، متوفرة والتوصيل سريع`,
+    product_details: productDetails,
     unit_price_tnd: String(unitPrice),
     delivery_fee_tnd: String(deliveryFee),
     order_total_tnd: String(totalTnd),
