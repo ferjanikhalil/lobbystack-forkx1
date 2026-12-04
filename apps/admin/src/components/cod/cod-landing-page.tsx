@@ -391,19 +391,14 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const rafRef = useRef<number | null>(null);
+  const statsTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const callActiveRef = useRef(false);
 
   const cleanupLiveCall = () => {
     callActiveRef.current = false;
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-    if (audioCtxRef.current) {
-      void audioCtxRef.current.close().catch(() => {});
-      audioCtxRef.current = null;
+    if (statsTimerRef.current !== null) {
+      clearInterval(statsTimerRef.current);
+      statsTimerRef.current = null;
     }
     setMicLevel(0);
     setIsMuted(false);
@@ -437,36 +432,29 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
     }
   };
 
-  const startMicMeter = (stream: MediaStream) => {
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      audioCtxRef.current = ctx;
-      const source = ctx.createMediaStreamSource(stream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      source.connect(analyser);
-      const data = new Uint8Array(analyser.fftSize);
-
-      const tick = () => {
-        if (!callActiveRef.current) return;
-        analyser.getByteTimeDomainData(data);
-        let sum = 0;
-        for (let i = 0; i < data.length; i += 1) {
-          const v = ((data[i] ?? 128) - 128) / 128;
-          sum += v * v;
-        }
-        const rms = Math.sqrt(sum / data.length);
-        setMicLevel(Math.min(1, rms * 5));
-        rafRef.current = requestAnimationFrame(tick);
-      };
-      rafRef.current = requestAnimationFrame(tick);
-    } catch {
-      // Ignore Web Audio errors on restricted devices
+  const startRtcMicMeter = (pc: RTCPeerConnection) => {
+    if (statsTimerRef.current !== null) {
+      clearInterval(statsTimerRef.current);
     }
+    statsTimerRef.current = setInterval(async () => {
+      if (!callActiveRef.current || pc.connectionState === "closed") return;
+      try {
+        const stats = await pc.getStats();
+        let level = 0;
+        stats.forEach((report) => {
+          if (
+            report.type === "media-source" &&
+            (report as { kind?: string }).kind === "audio" &&
+            typeof (report as { audioLevel?: unknown }).audioLevel === "number"
+          ) {
+            level = Math.min(1, Number((report as { audioLevel: number }).audioLevel) * 3.5);
+          }
+        });
+        setMicLevel(level);
+      } catch {
+        // Ignore transient getStats errors during teardown
+      }
+    }, 120);
   };
 
   const toggleMute = () => {
@@ -524,13 +512,18 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
         return;
       }
 
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       if (!callActiveRef.current) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
       micStreamRef.current = stream;
-      startMicMeter(stream);
 
       const initRes = await fetch("/api/demo/cod-call", {
         method: "POST",
@@ -573,6 +566,7 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
 
       const pc = new RTCPeerConnection({ iceServers });
       pcRef.current = pc;
+      startRtcMicMeter(pc);
       const pcId = `ls_demo_${Math.random().toString(36).slice(2, 10)}`;
 
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
