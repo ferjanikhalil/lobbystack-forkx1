@@ -924,10 +924,10 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
                     ) : null}
                   </div>
 
-                  {/* Live Waveform + Arabic Derja Subtitle */}
-                  <div className="my-4 flex flex-col items-center gap-4">
-                    <div className="flex h-10 items-center gap-1.5" aria-hidden="true">
-                      {[16, 30, 22, 36, 18, 32, 24, 14].map((h, idx) => (
+                  {/* Live Reactive Waveform */}
+                  <div className="my-6 flex flex-col items-center justify-center">
+                    <div className="flex h-14 items-center gap-2" aria-hidden="true">
+                      {[18, 34, 24, 42, 22, 36, 28, 16].map((h, idx) => (
                         <span
                           key={idx}
                           style={{
@@ -942,55 +942,32 @@ export function CodLandingPage({ locale }: { locale: AppLocale }) {
                         />
                       ))}
                     </div>
-                    <div className="w-full rounded-2xl border border-white/10 bg-white/10 p-3.5 text-xs leading-relaxed text-white">
-                      <p dir="rtl" className="text-right">
-                        {c.phone.derjaLine}
-                      </p>
-                    </div>
                   </div>
 
-                  {/* Instant Customer Action Buttons */}
-                  <div className="flex flex-col gap-2">
-                    <div className="grid grid-cols-2 gap-2">
+                  {/* Real Call Controls: Mute + Hang up */}
+                  <div className="flex items-center gap-2">
+                    {callMode === "live" ? (
                       <button
                         type="button"
-                        onClick={() => finishWith("confirmed")}
-                        className="cursor-pointer rounded-full bg-emerald-500 py-2.5 text-xs font-semibold text-white hover:bg-emerald-400"
+                        onClick={toggleMute}
+                        aria-label={isMuted ? c.phone.micMuted : c.phone.micActive}
+                        className={`inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors ${
+                          isMuted
+                            ? "border-amber-500/40 bg-amber-500/20 text-amber-300"
+                            : "border-white/20 bg-white/10 text-white hover:bg-white/20"
+                        }`}
                       >
-                        ✓ {c.phone.confirmBtn}
+                        {isMuted ? <MicOff className="size-4" /> : <Mic className="size-4" />}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => finishWith("review")}
-                        className="cursor-pointer rounded-full border border-white/20 bg-white/10 py-2.5 text-xs font-semibold text-white hover:bg-white/20"
-                      >
-                        {c.phone.changeBtn}
-                      </button>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {callMode === "live" ? (
-                        <button
-                          type="button"
-                          onClick={toggleMute}
-                          aria-label={isMuted ? c.phone.micMuted : c.phone.micActive}
-                          className={`inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border transition-colors ${
-                            isMuted
-                              ? "border-amber-500/40 bg-amber-500/20 text-amber-300"
-                              : "border-white/20 bg-white/10 text-white hover:bg-white/20"
-                          }`}
-                        >
-                          {isMuted ? <MicOff className="size-4" /> : <Mic className="size-4" />}
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={() => finishWith("idle")}
-                        className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-rose-600 py-2.5 text-xs font-semibold text-white hover:bg-rose-500"
-                      >
-                        <PhoneOff className="size-3.5" />
-                        <span>{c.phone.hangup}</span>
-                      </button>
-                    </div>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => finishWith("idle")}
+                      className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-rose-600 text-xs font-semibold text-white hover:bg-rose-500"
+                    >
+                      <PhoneOff className="size-3.5" />
+                      <span>{c.phone.hangup}</span>
+                    </button>
                   </div>
                 </div>
               ) : (
