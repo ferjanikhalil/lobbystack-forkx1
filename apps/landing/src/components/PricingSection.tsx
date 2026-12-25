@@ -2,8 +2,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { appSignupUrl } from "@/lib/app-links"
 import type { Locale } from "@/i18n"
 import { cn } from "@/lib/utils"
-import { planCards } from "@lobbystack/shared/plan-cards"
-import { planComparison, type ComparisonValue } from "@lobbystack/shared/plan-comparison"
+import type { ComparisonGroup, ComparisonValue } from "@lobbystack/shared/plan-comparison"
 import { Check, Minus, ArrowRight } from "lucide-react"
 import { Fragment, useLayoutEffect, useRef, useState } from "react"
 
@@ -41,27 +40,235 @@ type Tier = {
 type BillingInterval = "monthly" | "annual"
 
 const enterpriseContactHref =
-  "mailto:support@lobbystack.com?subject=LobbyStack%20enterprise%20inquiry"
+  "mailto:support@lobbystack.com?subject=LobbyStack%20COD%20enterprise%20inquiry"
 
-// The cards' words and numbers come from the shared plan cards, which the dashboard uses too.
 function tiersFor(locale: Locale): Tier[] {
-  return planCards(locale).map((card) => ({
-    name: card.name,
-    price: card.price,
-    period: card.period,
-    description: card.description,
-    cta: { monthly: card.cta, annual: card.cta },
-    ...(card.slug === "starter" || card.slug === "pro" ? { plan: card.slug } : {}),
-    ...(card.slug === "enterprise" ? { ctaHref: enterpriseContactHref } : {}),
-    ctaVariant: card.featured ? "default" : "outline",
-    highlight: card.featured,
-    highlights: card.lines.map((line) => line.sublabel ? { label: line.label, sublabel: line.sublabel } : line.label),
-  }))
+  if (locale === "fr") {
+    return [
+      {
+        name: "Essai Gratuit",
+        price: { monthly: "0 DT", annual: "0 DT" },
+        period: "",
+        description: {
+          monthly: "Testez l'agent vocal IA en derja pendant 14 jours",
+          annual: "Testez l'agent vocal IA en derja pendant 14 jours",
+        },
+        cta: { monthly: "Tester gratuitement", annual: "Tester gratuitement" },
+        ctaVariant: "outline",
+        highlight: false,
+        highlights: [
+          "20 confirmations gratuites incluses",
+          "0 DT pour les appels annulés ou sans réponse",
+          "Appels instantanés 24/7 en derja tunisienne",
+          "Support communautaire",
+        ],
+      },
+      {
+        name: "Pack Start",
+        price: { monthly: "149 DT", annual: "119 DT" },
+        period: "/mois",
+        description: {
+          monthly: "Idéal pour les boutiques e-commerce COD (moins de 50 % du coût d'une agence)",
+          annual: "Par mois, facturé annuellement (économisez 20 %)",
+        },
+        cta: { monthly: "Choisir Pack Start", annual: "Choisir Pack Start" },
+        plan: "starter",
+        ctaVariant: "default",
+        highlight: true,
+        highlights: [
+          { label: "200 commandes confirmées incluses", sublabel: "Puis 0,550 DT / commande confirmée" },
+          "0 DT pour les commandes annulées ou sans réponse",
+          "Appels sortants instantanés 24/7 (nuits & week-ends)",
+          "Sync Shopify, WooCommerce & Google Sheets",
+        ],
+      },
+      {
+        name: "À la Commande",
+        price: { monthly: "0,750 DT", annual: "0,750 DT" },
+        period: "/confirmée",
+        description: {
+          monthly: "0 DT d'abonnement fixe — payez uniquement par commande confirmée",
+          annual: "0 DT d'abonnement fixe — payez uniquement par commande confirmée",
+        },
+        cta: { monthly: "Démarrer sans abonnement", annual: "Démarrer sans abonnement" },
+        plan: "pro",
+        ctaVariant: "outline",
+        highlight: false,
+        highlights: [
+          { label: "0 DT d'abonnement mensuel", sublabel: "Facturation uniquement sur confirmation" },
+          "0 DT pour les appels sans réponse ou annulés",
+          "Numéro tunisien +216 dédié",
+          "Support prioritaire",
+        ],
+      },
+      {
+        name: "Enterprise",
+        price: { monthly: "Sur mesure", annual: "Sur mesure" },
+        period: "",
+        description: {
+          monthly: "Pour les gros volumes (1 500+ commandes / mois)",
+          annual: "Pour les gros volumes (1 500+ commandes / mois)",
+        },
+        cta: { monthly: "Nous contacter", annual: "Nous contacter" },
+        ctaHref: enterpriseContactHref,
+        ctaVariant: "outline",
+        highlight: false,
+        highlights: [
+          { label: "À partir de 0,500 DT / confirmée", sublabel: "Tarifs dégressifs selon le volume" },
+          "Plusieurs lignes +216 dédiées",
+          "Webhooks & intégrations CRM sur mesure",
+          "Accompagnement dédié à l’implémentation",
+        ],
+      },
+    ]
+  }
+
+  return [
+    {
+      name: "Free Trial",
+      price: { monthly: "0 DT", annual: "0 DT" },
+      period: "",
+      description: {
+        monthly: "Test our Tunisian Derja AI confirmation agent for 14 days",
+        annual: "Test our Tunisian Derja AI confirmation agent for 14 days",
+      },
+      cta: { monthly: "Start free", annual: "Start free" },
+      ctaVariant: "outline",
+      highlight: false,
+      highlights: [
+        "20 free confirmed orders included",
+        "0 DT for cancelled or unanswered calls",
+        "24/7 instant calling in Tunisian Derja",
+        "Community support",
+      ],
+    },
+    {
+      name: "Pack Start",
+      price: { monthly: "149 DT", annual: "119 DT" },
+      period: "/mo",
+      description: {
+        monthly: "Best for Tunisian COD stores (over 50% cheaper than human agencies)",
+        annual: "Per month, billed annually (save 20%)",
+      },
+      cta: { monthly: "Get Pack Start", annual: "Get Pack Start" },
+      plan: "starter",
+      ctaVariant: "default",
+      highlight: true,
+      highlights: [
+        { label: "200 confirmed orders included", sublabel: "Then 0.550 DT per extra confirmed order" },
+        "0 DT for cancelled or unanswered calls",
+        "24/7 instant outbound calling (nights & weekends)",
+        "Shopify, WooCommerce & Google Sheets sync",
+      ],
+    },
+    {
+      name: "Pay-Per-Order",
+      price: { monthly: "0.750 DT", annual: "0.750 DT" },
+      period: "/confirmed",
+      description: {
+        monthly: "0 DT monthly fee — pay only when an order is confirmed",
+        annual: "0 DT monthly fee — pay only when an order is confirmed",
+      },
+      cta: { monthly: "Start Pay-Per-Order", annual: "Start Pay-Per-Order" },
+      plan: "pro",
+      ctaVariant: "outline",
+      highlight: false,
+      highlights: [
+        { label: "0 DT monthly subscription", sublabel: "Zero risk on slow months" },
+        "0 DT for unanswered or cancelled calls",
+        "Dedicated Tunisian +216 caller ID",
+        "Priority support",
+      ],
+    },
+    {
+      name: "Enterprise",
+      price: { monthly: "Custom", annual: "Custom" },
+      period: "",
+      description: {
+        monthly: "For high-volume brands (1,500+ orders/month)",
+        annual: "For high-volume brands (1,500+ orders/month)",
+      },
+      cta: { monthly: "Contact us", annual: "Contact us" },
+      ctaHref: enterpriseContactHref,
+      ctaVariant: "outline",
+      highlight: false,
+      highlights: [
+        { label: "Starting from 0.500 DT / order", sublabel: "Volume discounts available" },
+        "Multiple dedicated +216 lines",
+        "Custom CRM & webhook integrations",
+        "Dedicated implementation support",
+      ],
+    },
+  ]
 }
 
 /* ─── Comparison table data ─── */
 
-// The table's rows come from the shared plan comparison, which onboarding uses too.
+function comparisonGroupsFor(locale: Locale): ComparisonGroup[] {
+  if (locale === "fr") {
+    return [
+      {
+        category: "Tarification & Volumes COD",
+        rows: [
+          { feature: "Abonnement mensuel", free: "0 DT", starter: "149 DT/mois", pro: "0 DT/mois", enterprise: "Sur mesure" },
+          { feature: "Commandes confirmées incluses", free: "20 incluses", starter: { included: "200 incluses", then: "puis 0,550 DT/cmd" }, pro: "Facturé à l'acte", enterprise: "Dès 0,500 DT/cmd" },
+          { feature: "Appels annulés ou sans réponse", free: "0 DT", starter: "0 DT", pro: "0 DT", enterprise: "0 DT" },
+          { feature: "Numéro tunisien (+216)", free: "Essai 14 jours", starter: "1 dédié", pro: "1 dédié", enterprise: "Plusieurs" },
+        ],
+      },
+      {
+        category: "Confirmation IA & Horaires",
+        rows: [
+          { feature: "Appels instantanés 24/7 (nuits & week-ends)", free: true, starter: true, pro: true, enterprise: true },
+          { feature: "Derja tunisienne & français naturels", free: true, starter: true, pro: true, enterprise: true },
+          { feature: "Vérification adresse, gouvernorat & prix total", free: true, starter: true, pro: true, enterprise: true },
+          { feature: "Relances automatiques en cas d'absence", free: true, starter: true, pro: true, enterprise: true },
+          { feature: "Appels simultanés illimités", free: true, starter: true, pro: true, enterprise: true },
+        ],
+      },
+      {
+        category: "Intégrations & Suivi",
+        rows: [
+          { feature: "Enregistrements & transcriptions d'appels", free: true, starter: true, pro: true, enterprise: true },
+          { feature: "Sync Google Sheets / Shopify / WooCommerce", free: true, starter: true, pro: true, enterprise: true },
+          { feature: "Webhooks & CRM sur mesure", free: false, starter: true, pro: true, enterprise: true },
+          { feature: "Support", free: "Communauté", starter: "Courriel", pro: "Prioritaire", enterprise: "Dédié" },
+        ],
+      },
+    ]
+  }
+
+  return [
+    {
+      category: "COD Pricing & Allowances",
+      rows: [
+        { feature: "Monthly base fee", free: "0 DT", starter: "149 DT/mo", pro: "0 DT/mo", enterprise: "Custom" },
+        { feature: "Confirmed orders included", free: "20 included", starter: { included: "200 included", then: "then 0.550 DT/order" }, pro: "0.750 DT/order", enterprise: "From 0.500 DT/order" },
+        { feature: "Cancelled or unanswered calls", free: "0 DT", starter: "0 DT", pro: "0 DT", enterprise: "0 DT" },
+        { feature: "Tunisian (+216) caller ID", free: "14-day trial", starter: "1 dedicated", pro: "1 dedicated", enterprise: "Multiple" },
+      ],
+    },
+    {
+      category: "AI Confirmation & Availability",
+      rows: [
+        { feature: "24/7 instant calling (nights & weekends)", free: true, starter: true, pro: true, enterprise: true },
+        { feature: "Natural Tunisian Derja & French", free: true, starter: true, pro: true, enterprise: true },
+        { feature: "Address, governorate & total price check", free: true, starter: true, pro: true, enterprise: true },
+        { feature: "Automatic retry on no-answer", free: true, starter: true, pro: true, enterprise: true },
+        { feature: "Parallel simultaneous calls", free: true, starter: true, pro: true, enterprise: true },
+      ],
+    },
+    {
+      category: "Integrations & Dashboard",
+      rows: [
+        { feature: "Call recordings & transcripts", free: true, starter: true, pro: true, enterprise: true },
+        { feature: "Google Sheets / Shopify / WooCommerce sync", free: true, starter: true, pro: true, enterprise: true },
+        { feature: "Custom webhooks & CRM export", free: false, starter: true, pro: true, enterprise: true },
+        { feature: "Support", free: "Community", starter: "Email", pro: "Priority", enterprise: "Dedicated" },
+      ],
+    },
+  ]
+}
 
 /* ─────────────────────────── Components ─────────────────────────── */
 
@@ -122,72 +329,72 @@ type PricingSectionProps = {
 
 const pricingSectionCopy = {
   en: {
-    heading: "Plans for businesses of every size",
+    heading: "Simple pricing for Tunisian COD confirmation",
     intro:
-      "Start free, then upgrade to Starter or Pro for more included minutes and transparent overages.",
+      "Start with 20 free confirmations, then choose Pack Start (149 DT/mo) or Pay-Per-Order (0.750 DT/confirmed). Pay 0 DT for cancelled or unanswered calls.",
     monthly: "Monthly",
     annual: "Annual",
     save: "Save 20%",
     compareHeading: "Compare plans in detail",
     compareIntro:
-      "Free includes 30 voice minutes and a phone number free for 14 days. Starter and Pro include a dedicated number, monthly usage allowances, and usage-based overages.",
+      "Over 50% cheaper than traditional confirmation agencies, with instant 24/7 calling in Tunisian Derja and zero line fees.",
     billingLabel: "Billing interval",
     tableLabel: "Plan comparison table",
     caption:
-      "Feature comparison across Free, Starter, Pro, and Enterprise plans.",
+      "Feature comparison across Free Trial, Pack Start, Pay-Per-Order, and Enterprise plans.",
     feature: "Feature",
     included: "Included",
     notIncluded: "Not included",
   },
   fr: {
-    heading: "Des forfaits pour entreprises de toute taille",
+    heading: "Des tarifs simples pour la confirmation COD en Tunisie",
     intro:
-      "Commencez gratuitement, puis passez à Starter ou Pro pour plus de minutes incluses et des dépassements transparents.",
+      "Commencez avec 20 confirmations gratuites, puis choisissez Pack Start (149 DT/mois) ou À la Commande (0,750 DT/confirmée). 0 DT pour les appels annulés ou sans réponse.",
     monthly: "Mensuel",
     annual: "Annuel",
     save: "Économisez 20 %",
     compareHeading: "Comparer les forfaits en détail",
     compareIntro:
-      "Free comprend 30 minutes vocales et un numéro de téléphone gratuit pendant 14 jours. Starter et Pro comprennent un numéro dédié, des volumes mensuels et des dépassements facturés à l’usage.",
+      "Plus de 50 % moins cher que les agences traditionnelles, avec des appels instantanés 24/7 en derja tunisienne et sans frais de ligne.",
     billingLabel: "Intervalle de facturation",
     tableLabel: "Tableau de comparaison des forfaits",
     caption:
-      "Comparaison des fonctionnalités entre les forfaits Free, Starter, Pro et Enterprise.",
+      "Comparaison des fonctionnalités entre Essai Gratuit, Pack Start, À la Commande et Enterprise.",
     feature: "Fonctionnalité",
     included: "Inclus",
     notIncluded: "Non inclus",
   },
   es: {
-    heading: "Planes para negocios de todos los tamaños",
+    heading: "Simple pricing for Tunisian COD confirmation",
     intro:
-      "Empiece gratis y luego cambie a Starter o Pro para tener más minutos incluidos y excedentes transparentes.",
+      "Start with 20 free confirmations, then choose Pack Start (149 DT/mo) or Pay-Per-Order (0.750 DT/confirmed). Pay 0 DT for cancelled or unanswered calls.",
     monthly: "Mensual",
     annual: "Anual",
     save: "Ahorre 20%",
-    compareHeading: "Compare los planes en detalle",
+    compareHeading: "Compare plans in detail",
     compareIntro:
-      "Free incluye 30 minutos de voz y un número de teléfono gratis durante 14 días. Starter y Pro incluyen un número dedicado, minutos mensuales incluidos y excedentes según el uso.",
+      "Over 50% cheaper than traditional confirmation agencies, with instant 24/7 calling in Tunisian Derja and zero line fees.",
     billingLabel: "Periodo de facturación",
     tableLabel: "Tabla comparativa de planes",
     caption:
-      "Comparación de funciones entre los planes Free, Starter, Pro y Enterprise.",
+      "Feature comparison across Free Trial, Pack Start, Pay-Per-Order, and Enterprise plans.",
     feature: "Función",
     included: "Incluido",
     notIncluded: "No incluido",
   },
   sr: {
-    heading: "Paketi za firme svih veličina",
+    heading: "Simple pricing for Tunisian COD confirmation",
     intro:
-      "Počnite besplatno, a zatim pređite na Starter ili Pro za više uključenih minuta i jasne cene prekoračenja.",
+      "Start with 20 free confirmations, then choose Pack Start (149 DT/mo) or Pay-Per-Order (0.750 DT/confirmed). Pay 0 DT for cancelled or unanswered calls.",
     monthly: "Mesečno",
     annual: "Godišnje",
     save: "Uštedite 20%",
-    compareHeading: "Detaljno uporedite pakete",
+    compareHeading: "Compare plans in detail",
     compareIntro:
-      "Free uključuje 30 minuta razgovora i broj telefona besplatno na 14 dana. Starter i Pro uključuju namenski broj, mesečnu kvotu minuta i prekoračenja koja se naplaćuju prema potrošnji.",
+      "Over 50% cheaper than traditional confirmation agencies, with instant 24/7 calling in Tunisian Derja and zero line fees.",
     billingLabel: "Period naplate",
     tableLabel: "Tabela poređenja paketa",
-    caption: "Poređenje funkcija paketa Free, Starter, Pro i Enterprise.",
+    caption: "Feature comparison across Free Trial, Pack Start, Pay-Per-Order, and Enterprise plans.",
     feature: "Funkcija",
     included: "Uključeno",
     notIncluded: "Nije uključeno",
@@ -223,7 +430,7 @@ export function PricingSection({ locale = "en" }: PricingSectionProps) {
   }, [billingInterval])
   const copy = pricingSectionCopy[locale]
   const localizedTiers = tiersFor(locale)
-  const localizedComparisonGroups = planComparison(locale)
+  const localizedComparisonGroups = comparisonGroupsFor(locale)
 
   return (
     <>
@@ -406,25 +613,25 @@ export function PricingSection({ locale = "en" }: PricingSectionProps) {
                     scope="col"
                     className="w-[150px] px-4 py-4 text-center font-heading text-base font-medium tracking-[-0.03em] text-foreground"
                   >
-                    Free
-                  </th>
-                  <th
-                    scope="col"
-                    className="w-[150px] px-4 py-4 text-center font-heading text-base font-medium tracking-[-0.03em] text-foreground"
-                  >
-                    Starter
+                    {localizedTiers[0]?.name}
                   </th>
                   <th
                     scope="col"
                     className="w-[150px] rounded-t-xl bg-muted/60 px-4 py-4 text-center font-heading text-base font-medium tracking-[-0.03em] text-foreground"
                   >
-                    Pro
+                    {localizedTiers[1]?.name}
                   </th>
                   <th
                     scope="col"
                     className="w-[150px] px-4 py-4 text-center font-heading text-base font-medium tracking-[-0.03em] text-foreground"
                   >
-                    Enterprise
+                    {localizedTiers[2]?.name}
+                  </th>
+                  <th
+                    scope="col"
+                    className="w-[150px] px-4 py-4 text-center font-heading text-base font-medium tracking-[-0.03em] text-foreground"
+                  >
+                    {localizedTiers[3]?.name}
                   </th>
                 </tr>
               </thead>
@@ -466,7 +673,7 @@ export function PricingSection({ locale = "en" }: PricingSectionProps) {
                             key={i}
                             className={cn(
                               "px-4 py-3 text-center",
-                              i === 2 && "bg-muted/60"
+                              i === 1 && "bg-muted/60"
                             )}
                           >
                             <ComparisonCell
